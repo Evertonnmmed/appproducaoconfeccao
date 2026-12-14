@@ -9,12 +9,18 @@ let adminClient: SupabaseClient | null = null;
 
 export function getAdminClient(): SupabaseClient {
   if (adminClient) return adminClient;
-  const url = process.env.SUPABASE_URL;
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  // Nomes FIBRALTEX_* têm prioridade: as variáveis SUPABASE_* deste projeto
+  // na Vercel pertencem a uma integração antiga (outro projeto Supabase).
+  const url =
+    process.env.FIBRALTEX_SUPABASE_URL ||
+    process.env.VITE_SUPABASE_URL ||
+    process.env.SUPABASE_URL;
+  const serviceRoleKey =
+    process.env.FIBRALTEX_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !serviceRoleKey) {
     throw new HttpError(
       500,
-      'Servidor sem configuração do Supabase (SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY).',
+      'Servidor sem configuração do Supabase (FIBRALTEX_SUPABASE_URL / FIBRALTEX_SERVICE_ROLE_KEY).',
     );
   }
   adminClient = createClient(url, serviceRoleKey, {
