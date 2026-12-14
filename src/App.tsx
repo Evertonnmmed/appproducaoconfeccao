@@ -1954,10 +1954,24 @@ function ReportsView() {
   const totalInProductionPieces = activeOrders.filter(o => o.status === 'Em Produção').reduce((acc, o) => acc + o.quantity, 0);
   const totalPlannedPieces = activeOrders.filter(o => o.status === 'Planejado').reduce((acc, o) => acc + o.quantity, 0);
 
+  // Opções dos filtros vêm do que já existe nos apontamentos/ordens,
+  // para escolher da lista em vez de digitar de cabeça.
+  const opOptions = Array.from(
+    new Set(logs.map(l => String(l.order_code || l.order_id)).filter(Boolean)),
+  ).sort();
+  const operatorOptions = Array.from(
+    new Set(logs.map(l => l.operator_name).filter(Boolean) as string[]),
+  ).sort();
+  const filialOptions = Array.from(
+    new Set(
+      [...logs.map(l => l.filial), ...orders.map(o => o.filial)].filter(Boolean) as string[],
+    ),
+  ).sort();
+
   const filteredLogs = logs.slice().reverse().filter(log => {
-    const matchOp = filterOp === '' || String(log.order_code || log.order_id).toLowerCase().includes(filterOp.toLowerCase());
-    const matchOperator = filterOperator === '' || String(log.operator_name).toLowerCase().includes(filterOperator.toLowerCase());
-    const matchFilial = filterFilial === '' || String(log.filial || '').toLowerCase().includes(filterFilial.toLowerCase());
+    const matchOp = filterOp === '' || String(log.order_code || log.order_id) === filterOp;
+    const matchOperator = filterOperator === '' || log.operator_name === filterOperator;
+    const matchFilial = filterFilial === '' || (log.filial || '') === filterFilial;
     return matchOp && matchOperator && matchFilial;
   });
 
@@ -2129,13 +2143,25 @@ function ReportsView() {
             <div className="mb-6 space-y-4 print:hidden">
               <div className="flex flex-wrap gap-4 items-end">
                 <div className="flex-1 min-w-[150px]">
-                  <Input label="Filtrar por OP" value={filterOp} onChange={setFilterOp} />
+                  <label className="block text-xs font-bold text-slate-400 uppercase mb-1 ml-1">Filtrar por OP</label>
+                  <select value={filterOp} onChange={e => setFilterOp(e.target.value)} className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-indigo-500 outline-none bg-white">
+                    <option value="">Todas as OPs</option>
+                    {opOptions.map(op => <option key={op} value={op}>#{op}</option>)}
+                  </select>
                 </div>
                 <div className="flex-1 min-w-[150px]">
-                  <Input label="Filtrar por Produtor" value={filterOperator} onChange={setFilterOperator} />
+                  <label className="block text-xs font-bold text-slate-400 uppercase mb-1 ml-1">Filtrar por Produtor</label>
+                  <select value={filterOperator} onChange={e => setFilterOperator(e.target.value)} className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-indigo-500 outline-none bg-white">
+                    <option value="">Todos os produtores</option>
+                    {operatorOptions.map(name => <option key={name} value={name}>{name}</option>)}
+                  </select>
                 </div>
                 <div className="flex-1 min-w-[150px]">
-                  <Input label="Filtrar por Filial" value={filterFilial} onChange={setFilterFilial} />
+                  <label className="block text-xs font-bold text-slate-400 uppercase mb-1 ml-1">Filtrar por Filial</label>
+                  <select value={filterFilial} onChange={e => setFilterFilial(e.target.value)} className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-indigo-500 outline-none bg-white">
+                    <option value="">Todas as filiais</option>
+                    {filialOptions.map(name => <option key={name} value={name}>{name}</option>)}
+                  </select>
                 </div>
               </div>
               <div className="flex gap-2 border-t border-slate-100 pt-4">
