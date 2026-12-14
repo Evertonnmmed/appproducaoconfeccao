@@ -171,6 +171,22 @@ const subscriptionHandler: ApiHandler = withErrorHandling(async (req, res) => {
   const user = await requireUser(req);
   const supabase = getAdminClient();
 
+  // Dono/admin: e-mails em ADMIN_EMAILS (env da Vercel, separados por
+  // vírgula) têm acesso ilimitado, sem trial nem assinatura.
+  const adminEmails = (process.env.ADMIN_EMAILS || '')
+    .split(',')
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+  if (user.email && adminEmails.includes(user.email.toLowerCase())) {
+    sendJson(res, 200, {
+      subscription: { status: 'active', plan: 'admin' },
+      access: true,
+      days_left: 0,
+      admin: true,
+    });
+    return;
+  }
+
   const { error: upsertError } = await supabase
     .from('subscriptions')
     .upsert({ user_id: user.id }, { onConflict: 'user_id', ignoreDuplicates: true });
