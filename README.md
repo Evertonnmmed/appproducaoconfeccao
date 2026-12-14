@@ -7,9 +7,12 @@ chão de fábrica e relatórios.
 **Arquitetura**
 
 - **Front-end**: React 19 + Vite + Tailwind CSS 4 + Motion (build estático).
-- **API**: Vercel Serverless Functions em `api/` (TypeScript). Cada requisição
-  valida o JWT do Supabase (`Authorization: Bearer <access_token>`) e o
-  `user_id` vem exclusivamente do token.
+- **API**: uma única Vercel Serverless Function catch-all
+  (`api/[...path].ts`, TypeScript) com roteamento interno de todas as
+  rotas `/api/*` — consolidação necessária pelo limite de functions do
+  plano Hobby. Cada requisição valida o JWT do Supabase
+  (`Authorization: Bearer <access_token>`) e o `user_id` vem
+  exclusivamente do token.
 - **Banco/Auth**: Supabase (Postgres + Auth). Tabelas com `user_id` e Row Level
   Security por `auth.uid()` — cada cliente só enxerga os próprios dados.
   As functions usam a service role (só no servidor) e filtram sempre por
@@ -44,9 +47,9 @@ chão de fábrica e relatórios.
    | `SUPABASE_URL` | Project URL do Supabase |
    | `SUPABASE_SERVICE_ROLE_KEY` | service_role key (secreta) |
 
-3. Faça o deploy. As rotas `/api/*` sobem como Serverless Functions e o
-   restante é servido como SPA (ver `vercel.json`, que também aplica os
-   headers de segurança).
+3. Faça o deploy. As rotas `/api/*` sobem como uma única Serverless
+   Function catch-all e o restante é servido como SPA (ver `vercel.json`,
+   que também aplica os headers de segurança).
 4. No Supabase, em **Authentication > URL Configuration**, adicione a URL do
    site na Vercel em **Site URL** e **Redirect URLs** (para os e-mails de
    confirmação/recuperação funcionarem).
