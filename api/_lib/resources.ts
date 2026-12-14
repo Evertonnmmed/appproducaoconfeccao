@@ -55,13 +55,27 @@ export const operationsConfig: CollectionConfig = {
   },
 };
 
+export const branchesConfig: CollectionConfig = {
+  table: 'branches',
+  createFields: {
+    name: { type: 'string', required: true, maxLength: 200 },
+    logo_url: { type: 'image' },
+    address: { type: 'string', maxLength: 500 },
+    manager: { type: 'string', maxLength: 200 },
+  },
+};
+
 export const ordersConfig: CollectionConfig = {
   table: 'production_orders',
-  references: { product_id: 'products' },
-  listSelect: '*, product:products(name)',
+  references: { product_id: 'products', branch_id: 'branches' },
+  listSelect: '*, product:products(name), branch:branches(name)',
   mapRow: (row) => {
-    const { product, ...rest } = row;
-    return { ...rest, product_name: product?.name ?? null };
+    const { product, branch, ...rest } = row;
+    return {
+      ...rest,
+      product_name: product?.name ?? null,
+      branch_name: branch?.name ?? null,
+    };
   },
   createFields: {
     code: { type: 'string', maxLength: 100 },
@@ -71,6 +85,7 @@ export const ordersConfig: CollectionConfig = {
     delivery_date: { type: 'date' },
     priority: { type: 'string', enum: PRIORITIES, default: 'Média' },
     filial: { type: 'string', maxLength: 100 },
+    branch_id: { type: 'integer', min: 1 },
   },
   updateFields: {
     code: { type: 'string', maxLength: 100 },
@@ -81,6 +96,7 @@ export const ordersConfig: CollectionConfig = {
     priority: { type: 'string', enum: PRIORITIES },
     status: { type: 'string', enum: ORDER_STATUSES },
     filial: { type: 'string', maxLength: 100 },
+    branch_id: { type: 'integer', min: 1 },
   },
 };
 

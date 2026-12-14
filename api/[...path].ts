@@ -25,6 +25,7 @@ import { assertReferencesOwned, collectionHandler, itemHandler } from './_lib/cr
 import {
   LOG_STATUSES,
   ORDER_STATUSES,
+  branchesConfig,
   operationsConfig,
   ordersConfig,
   productionLogsConfig,
@@ -537,6 +538,10 @@ const collections: Record<string, { collection: ApiHandler; item: ApiHandler }> 
   operations: {
     collection: collectionHandler(operationsConfig),
     item: itemHandler(operationsConfig),
+  },
+  branches: {
+    collection: collectionHandler(branchesConfig),
+    item: itemHandler(branchesConfig),
   },
   orders: { collection: collectionHandler(ordersConfig), item: itemHandler(ordersConfig) },
   'production-logs': {

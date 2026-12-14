@@ -16,6 +16,14 @@ export interface UserProfile {
   photo?: string;
 }
 
+export interface Branch {
+  id: number;
+  name: string;
+  logo_url?: string;
+  address?: string;
+  manager?: string;
+}
+
 export interface Supply {
   id: number;
   name: string;
@@ -60,6 +68,8 @@ export interface ProductionOrder {
   priority: 'Baixa' | 'Média' | 'Alta';
   status: 'Planejado' | 'Em Produção' | 'Finalizado';
   filial?: string;
+  branch_id?: number | null;
+  branch_name?: string;
 }
 
 export interface ProductionLog {

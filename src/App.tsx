@@ -23,6 +23,7 @@ import {
   Lock,
   Download,
   Crown,
+  MapPin,
   User as UserIcon
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
@@ -34,7 +35,8 @@ import {
   Supply, 
   Product, 
   Operation, 
-  TeamMember, 
+  TeamMember,
+  Branch,
   ProductionOrder, 
   ProductionLog 
 } from './types';
@@ -681,6 +683,7 @@ export default function App() {
       case 'produtos': return <ProductsView onUpdate={fetchData} />;
       case 'operacoes': return <OperationsView onUpdate={fetchData} />;
       case 'equipe': return <TeamView onUpdate={fetchData} />;
+      case 'filiais': return <BranchesView onUpdate={fetchData} />;
       case 'ordens': return <OrdersView onUpdate={fetchData} />;
       case 'fabrica': return <ShopFloorView onUpdate={fetchData} />;
       case 'relatorios': return <ReportsView />;
@@ -730,6 +733,7 @@ export default function App() {
           <SidebarItem icon={Package} label="Produtos" active={activeTab === 'produtos'} collapsed={!isSidebarOpen} onClick={() => { setActiveTab('produtos'); if(window.innerWidth < 1024) setIsSidebarOpen(false); }} />
           <SidebarItem icon={Settings2} label="Cadastro de OPs" active={activeTab === 'operacoes'} collapsed={!isSidebarOpen} onClick={() => { setActiveTab('operacoes'); if(window.innerWidth < 1024) setIsSidebarOpen(false); }} />
           <SidebarItem icon={Users} label="Equipe" active={activeTab === 'equipe'} collapsed={!isSidebarOpen} onClick={() => { setActiveTab('equipe'); if(window.innerWidth < 1024) setIsSidebarOpen(false); }} />
+          <SidebarItem icon={MapPin} label="Filiais" active={activeTab === 'filiais'} collapsed={!isSidebarOpen} onClick={() => { setActiveTab('filiais'); if(window.innerWidth < 1024) setIsSidebarOpen(false); }} />
           <SidebarItem icon={ClipboardList} label="Ordens de Produção" active={activeTab === 'ordens'} collapsed={!isSidebarOpen} onClick={() => { setActiveTab('ordens'); if(window.innerWidth < 1024) setIsSidebarOpen(false); }} />
           <SidebarItem icon={Factory} label="Chão de Fábrica" active={activeTab === 'fabrica'} collapsed={!isSidebarOpen} onClick={() => { setActiveTab('fabrica'); if(window.innerWidth < 1024) setIsSidebarOpen(false); }} />
           <SidebarItem icon={History} label="Relatórios" active={activeTab === 'relatorios'} collapsed={!isSidebarOpen} onClick={() => { setActiveTab('relatorios'); if(window.innerWidth < 1024) setIsSidebarOpen(false); }} />
@@ -1434,6 +1438,89 @@ function TeamView({ onUpdate }: { onUpdate: () => void }) {
           <TeamForm 
             member={editingMember} 
             onSuccess={() => { setIsModalOpen(false); fetchMembers(); onUpdate(); }} 
+          />
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+function BranchesView({ onUpdate }: { onUpdate: () => void }) {
+  const [branches, setBranches] = useState<Branch[]>([]);
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingBranch, setEditingBranch] = useState<Branch | null>(null);
+
+  useEffect(() => { fetchBranches(); }, []);
+  const fetchBranches = () => apiFetch('/api/branches').then(res => res.json()).then(setBranches);
+
+  const handleDelete = async (id: number) => {
+    if (confirm('Tem certeza que deseja excluir esta filial? As ordens dela ficam sem filial.')) {
+      await apiFetch(`/api/branches/${id}`, { method: 'DELETE' });
+      fetchBranches();
+      onUpdate();
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+        <h2 className="text-2xl font-bold text-slate-800">Filiais</h2>
+        <button
+          onClick={() => { setEditingBranch(null); setIsModalOpen(true); }}
+          className="btn-primary w-full sm:w-auto"
+        >
+          <Plus size={20} /> Nova Filial
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        {branches.map(branch => (
+          <div key={branch.id}>
+            <Card>
+              <div className="flex flex-col items-center text-center">
+                <div className="w-20 h-20 bg-slate-100 text-slate-400 rounded-2xl flex items-center justify-center mb-4 overflow-hidden border-2 border-slate-50">
+                  {branch.logo_url ? (
+                    <img src={branch.logo_url} alt={branch.name} className="w-full h-full object-cover" />
+                  ) : (
+                    <MapPin size={32} />
+                  )}
+                </div>
+                <h3 className="font-bold text-slate-800">{branch.name}</h3>
+                {branch.manager && <p className="text-sm text-slate-500">Gerente: {branch.manager}</p>}
+                {branch.address && <p className="text-sm text-slate-400 mb-4">{branch.address}</p>}
+                <div className="flex gap-2 w-full pt-4 border-t border-slate-50 mt-4">
+                  <button
+                    onClick={() => { setEditingBranch(branch); setIsModalOpen(true); }}
+                    className="flex-1 py-2 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors flex items-center justify-center gap-2"
+                  >
+                    <Settings2 size={16} /> Editar
+                  </button>
+                  <button
+                    onClick={() => handleDelete(branch.id)}
+                    className="btn-icon hover:text-rose-600 hover:bg-rose-50"
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                </div>
+              </div>
+            </Card>
+          </div>
+        ))}
+        {branches.length === 0 && (
+          <div className="col-span-full py-10 text-center text-slate-400 italic">
+            Nenhuma filial cadastrada. Cadastre as unidades da sua confecção para vincular às ordens de produção.
+          </div>
+        )}
+      </div>
+
+      {isModalOpen && (
+        <Modal
+          title={editingBranch ? "Editar Filial" : "Nova Filial"}
+          onClose={() => setIsModalOpen(false)}
+        >
+          <BranchForm
+            branch={editingBranch}
+            onSuccess={() => { setIsModalOpen(false); fetchBranches(); onUpdate(); }}
           />
         </Modal>
       )}
@@ -2475,6 +2562,57 @@ function TeamForm({ member, onSuccess }: { member: TeamMember | null, onSuccess:
   );
 }
 
+function BranchForm({ branch, onSuccess }: { branch: Branch | null, onSuccess: () => void }) {
+  const [form, setForm] = useState(branch || { name: '', logo_url: '', address: '', manager: '' });
+
+  const handleLogoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setForm({ ...form, logo_url: reader.result as string });
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const method = branch ? 'PUT' : 'POST';
+    const url = branch ? `/api/branches/${branch.id}` : '/api/branches';
+    await apiFetch(url, {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(form)
+    });
+    onSuccess();
+  };
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-4">
+      <div className="flex flex-col items-center gap-4 mb-4">
+        <div className="w-24 h-24 bg-slate-100 rounded-2xl flex items-center justify-center overflow-hidden border-2 border-slate-200">
+          {form.logo_url ? (
+            <img src={form.logo_url} alt="Preview" className="w-full h-full object-cover" />
+          ) : (
+            <MapPin size={40} className="text-slate-300" />
+          )}
+        </div>
+        <label className="cursor-pointer bg-slate-100 hover:bg-slate-200 text-slate-600 px-4 py-2 rounded-lg text-sm font-bold transition-colors">
+          {form.logo_url ? 'Trocar Logo' : 'Subir Logo'}
+          <input type="file" className="hidden" accept="image/*" onChange={handleLogoChange} />
+        </label>
+      </div>
+      <Input label="Nome da Filial" value={form.name} onChange={v => setForm({ ...form, name: v })} required />
+      <Input label="Gerente Responsável" value={form.manager || ''} onChange={v => setForm({ ...form, manager: v })} />
+      <Input label="Endereço" value={form.address || ''} onChange={v => setForm({ ...form, address: v })} />
+      <button type="submit" className="btn-primary w-full py-3">
+        {branch ? 'Salvar Alterações' : 'Cadastrar Filial'}
+      </button>
+    </form>
+  );
+}
+
 function OrderForm({ order, products, operations, onSuccess }: { order: ProductionOrder | null, products: Product[], operations: Operation[], onSuccess: () => void }) {
   const [form, setForm] = useState(order || { 
     code: '',
@@ -2484,8 +2622,13 @@ function OrderForm({ order, products, operations, onSuccess }: { order: Producti
     delivery_date: '', 
     priority: 'Média',
     status: 'Planejado',
-    filial: ''
+    filial: '',
+    branch_id: null as number | null
   });
+  const [branches, setBranches] = useState<Branch[]>([]);
+  useEffect(() => {
+    apiFetch('/api/branches').then(res => res.json()).then(setBranches).catch(() => setBranches([]));
+  }, []);
 
   const handleOpSelect = (opCode: string) => {
     setForm({ ...form, code: opCode });
@@ -2540,7 +2683,25 @@ function OrderForm({ order, products, operations, onSuccess }: { order: Producti
         <Input label="Data de Entrada" type="date" value={form.entry_date} onChange={v => setForm({ ...form, entry_date: v })} required />
         <Input label="Previsão de Entrega" type="date" value={form.delivery_date} onChange={v => setForm({ ...form, delivery_date: v })} required />
       </div>
-      <Input label="Filial" value={form.filial || ''} onChange={v => setForm({ ...form, filial: v })} />
+      {branches.length > 0 ? (
+        <div>
+          <label className="block text-xs font-bold text-slate-400 uppercase mb-1">Filial</label>
+          <select
+            value={form.branch_id || ''}
+            onChange={e => {
+              const id = e.target.value ? Number(e.target.value) : null;
+              const branch = branches.find(b => b.id === id);
+              setForm({ ...form, branch_id: id, filial: branch ? branch.name : '' });
+            }}
+            className="w-full px-4 py-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-indigo-500 outline-none"
+          >
+            <option value="">Sem Filial Especificada</option>
+            {branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+          </select>
+        </div>
+      ) : (
+        <Input label="Filial" value={form.filial || ''} onChange={v => setForm({ ...form, filial: v })} />
+      )}
       <div>
         <label className="block text-xs font-bold text-slate-400 uppercase mb-1">Prioridade</label>
         <select 
