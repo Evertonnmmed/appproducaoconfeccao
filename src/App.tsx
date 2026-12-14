@@ -126,29 +126,37 @@ function isIOS(): boolean {
 // o beforeinstallprompt; no iOS (sem esse evento) mostra a instrução
 // manual de adicionar à tela de início.
 function InstallAppButton({ collapsed }: { collapsed: boolean }) {
-  const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(
+    () => (window as any).__fbraltexInstallPrompt ?? null,
+  );
   const [installed, setInstalled] = useState(() => isStandalone());
-  const [showIOSHint, setShowIOSHint] = useState(false);
+  const [showHint, setShowHint] = useState(false);
 
   useEffect(() => {
     const onBeforeInstallPrompt = (e: Event) => {
       e.preventDefault();
+      (window as any).__fbraltexInstallPrompt = e;
       setDeferredPrompt(e as BeforeInstallPromptEvent);
+    };
+    const onInstallAvailable = () => {
+      const prompt = (window as any).__fbraltexInstallPrompt;
+      if (prompt) setDeferredPrompt(prompt);
     };
     const onAppInstalled = () => {
       setInstalled(true);
       setDeferredPrompt(null);
     };
     window.addEventListener('beforeinstallprompt', onBeforeInstallPrompt);
+    window.addEventListener('fbraltex-install-available', onInstallAvailable);
     window.addEventListener('appinstalled', onAppInstalled);
     return () => {
       window.removeEventListener('beforeinstallprompt', onBeforeInstallPrompt);
+      window.removeEventListener('fbraltex-install-available', onInstallAvailable);
       window.removeEventListener('appinstalled', onAppInstalled);
     };
   }, []);
 
   if (installed) return null;
-  if (!deferredPrompt && !isIOS()) return null;
 
   const handleClick = async () => {
     if (deferredPrompt) {
@@ -156,8 +164,9 @@ function InstallAppButton({ collapsed }: { collapsed: boolean }) {
       const { outcome } = await deferredPrompt.userChoice;
       if (outcome === 'accepted') setInstalled(true);
       setDeferredPrompt(null);
+      (window as any).__fbraltexInstallPrompt = null;
     } else {
-      setShowIOSHint((v) => !v);
+      setShowHint((v) => !v);
     }
   };
 
@@ -172,10 +181,21 @@ function InstallAppButton({ collapsed }: { collapsed: boolean }) {
           Instalar app
         </span>
       </button>
-      {showIOSHint && !collapsed && (
+      {showHint && !collapsed && (
         <p className="px-3 pb-2 text-xs text-slate-500 leading-relaxed">
-          No Safari, toque em <strong>Compartilhar</strong> e depois em{' '}
-          <strong>Adicionar à Tela de Início</strong>.
+          {isIOS() ? (
+            <>
+              No Safari, toque em <strong>Compartilhar</strong> e depois em{' '}
+              <strong>Adicionar à Tela de Início</strong>.
+            </>
+          ) : (
+            <>
+              Abra este site no <strong>Chrome</strong>, toque nos{' '}
+              <strong>três pontinhos ⋮</strong> e em{' '}
+              <strong>Instalar aplicativo</strong> (ou Adicionar à tela
+              inicial). Dentro de outros apps o navegador não instala.
+            </>
+          )}
         </p>
       )}
     </div>
@@ -349,6 +369,9 @@ function Login() {
               {isSignUp ? 'Já tem uma conta? Entre aqui' : 'Não tem uma conta? Cadastre-se'}
             </button>
           )}
+        </div>
+        <div className="mt-4 border-t border-slate-100 pt-3">
+          <InstallAppButton collapsed={false} />
         </div>
       </motion.div>
     </div>

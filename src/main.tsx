@@ -3,6 +3,15 @@ import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
 
+// PWA: o Chrome dispara beforeinstallprompt uma única vez, geralmente
+// antes do login. Captura já na abertura e guarda para o botão
+// "Instalar app" (que só monta depois, na tela de login/sidebar) usar.
+window.addEventListener('beforeinstallprompt', (event) => {
+  event.preventDefault();
+  (window as any).__fbraltexInstallPrompt = event;
+  window.dispatchEvent(new Event('fbraltex-install-available'));
+});
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />
