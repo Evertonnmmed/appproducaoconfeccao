@@ -1,4 +1,0 @@
-import { itemHandler } from '../_lib/crud.js';
-import { productionLogsConfig } from '../_lib/resources.js';
-
-export default itemHandler(productionLogsConfig);
