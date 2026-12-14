@@ -101,28 +101,69 @@ const Badge = ({ children, variant = 'default' }: { children: React.ReactNode, v
 
 // --- Auth Components ---
 
+// Traduz os erros mais comuns do Supabase Auth para PT amigável.
+function translateAuthError(message: string): string {
+  const m = message.toLowerCase();
+  if (m.includes('invalid login credentials')) return 'E-mail ou senha incorretos.';
+  if (m.includes('email rate limit') || m.includes('over_email_send_rate_limit') || m.includes('rate limit'))
+    return 'Muitas tentativas. Aguarde alguns minutos e tente de novo.';
+  if (m.includes('already registered') || m.includes('already exists'))
+    return 'Este e-mail já tem conta. Faça login ou recupere a senha.';
+  if (m.includes('password') && (m.includes('short') || m.includes('least') || m.includes('characters')))
+    return 'A senha precisa ter pelo menos 6 caracteres.';
+  if (m.includes('email not confirmed'))
+    return 'E-mail ainda não confirmado. Verifique sua caixa de entrada.';
+  if (m.includes('invalid email') || m.includes('unable to validate email'))
+    return 'E-mail inválido. Confira e tente de novo.';
+  if (m.includes('same password') || m.includes('different from the old'))
+    return 'A nova senha precisa ser diferente da atual.';
+  if (m.includes('expired') || m.includes('invalid token') || m.includes('otp'))
+    return 'O link expirou ou já foi usado. Peça um novo link de recuperação.';
+  return message;
+}
+
 function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
-  const [isSignUp, setIsSignUp] = useState(false);
+  const [mode, setMode] = useState<'login' | 'signup' | 'forgot'>('login');
   const [error, setError] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
+  const isSignUp = mode === 'signup';
+
+  const switchMode = (next: 'login' | 'signup' | 'forgot') => {
+    setMode(next);
+    setError(null);
+    setInfo(null);
+  };
 
   const handleAuth = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setError(null);
+    setInfo(null);
     try {
-      if (isSignUp) {
-        const { error } = await supabase.auth.signUp({ email, password });
+      if (mode === 'forgot') {
+        const { error } = await supabase.auth.resetPasswordForEmail(email, {
+          redirectTo: window.location.origin,
+        });
         if (error) throw error;
-        alert('Verifique seu e-mail para confirmar o cadastro!');
+        setInfo('Se este e-mail tiver conta, você receberá um link para criar uma nova senha. Verifique também a caixa de spam.');
+      } else if (isSignUp) {
+        const { data, error } = await supabase.auth.signUp({ email, password });
+        if (error) throw error;
+        // Sem confirmação por e-mail, a sessão já vem e o app entra direto
+        // (onAuthStateChange). Se não vier sessão, pede para entrar.
+        if (!data.session) {
+          switchMode('login');
+          setInfo('Conta criada! Entre com seu e-mail e senha.');
+        }
       } else {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
       }
     } catch (err: any) {
-      setError(err.message);
+      setError(translateAuthError(err.message ?? 'Algo deu errado. Tente de novo.'));
     } finally {
       setLoading(false);
     }
@@ -149,6 +190,16 @@ function Login() {
               {error}
             </div>
           )}
+          {info && (
+            <div className="p-3 bg-emerald-50 text-emerald-700 text-xs rounded-xl border border-emerald-100">
+              {info}
+            </div>
+          )}
+          {mode === 'forgot' && (
+            <p className="text-sm text-slate-500 text-center">
+              Informe seu e-mail e enviaremos um link para você criar uma nova senha.
+            </p>
+          )}
           <div>
             <label className="block text-xs font-bold text-slate-400 uppercase mb-1 ml-1">E-mail</label>
             <div className="relative">
@@ -163,6 +214,7 @@ function Login() {
               />
             </div>
           </div>
+          {mode !== 'forgot' && (
           <div>
             <label className="block text-xs font-bold text-slate-400 uppercase mb-1 ml-1">Senha</label>
             <div className="relative">
@@ -177,23 +229,149 @@ function Login() {
               />
             </div>
           </div>
+          )}
           <button 
             disabled={loading}
             type="submit" 
             className="btn-primary w-full py-3"
           >
-            {loading ? 'Processando...' : (isSignUp ? 'Criar Conta' : 'Entrar')}
+            {loading ? 'Processando...' : (mode === 'forgot' ? 'Enviar link de recuperação' : isSignUp ? 'Criar Conta' : 'Entrar')}
           </button>
+          {mode === 'login' && (
+            <div className="text-right">
+              <button
+                type="button"
+                onClick={() => switchMode('forgot')}
+                className="text-sm text-slate-500 hover:text-indigo-600 transition-colors"
+              >
+                Esqueci minha senha
+              </button>
+            </div>
+          )}
         </form>
 
         <div className="mt-6 text-center">
-          <button 
-            onClick={() => setIsSignUp(!isSignUp)}
-            className="text-sm text-slate-500 hover:text-indigo-600 transition-colors"
-          >
-            {isSignUp ? 'Já tem uma conta? Entre aqui' : 'Não tem uma conta? Cadastre-se'}
-          </button>
+          {mode === 'forgot' ? (
+            <button 
+              onClick={() => switchMode('login')}
+              className="text-sm text-slate-500 hover:text-indigo-600 transition-colors"
+            >
+              Voltar para o login
+            </button>
+          ) : (
+            <button 
+              onClick={() => switchMode(isSignUp ? 'login' : 'signup')}
+              className="text-sm text-slate-500 hover:text-indigo-600 transition-colors"
+            >
+              {isSignUp ? 'Já tem uma conta? Entre aqui' : 'Não tem uma conta? Cadastre-se'}
+            </button>
+          )}
         </div>
+      </motion.div>
+    </div>
+  );
+}
+
+// Tela exibida quando o usuário chega pelo link de recuperação de senha
+// (evento PASSWORD_RECOVERY / hash type=recovery). A sessão de recovery já
+// está ativa; basta definir a nova senha com updateUser.
+function ResetPassword({ onDone }: { onDone: () => void }) {
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    if (password.length < 6) {
+      setError('A senha precisa ter pelo menos 6 caracteres.');
+      return;
+    }
+    if (password !== confirm) {
+      setError('As senhas não conferem. Digite a mesma senha nos dois campos.');
+      return;
+    }
+    setLoading(true);
+    try {
+      const { error } = await supabase.auth.updateUser({ password });
+      if (error) throw error;
+      setSuccess(true);
+      // Limpa o hash de recovery da URL e segue para o app (sessão ativa).
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      setTimeout(onDone, 1200);
+    } catch (err: any) {
+      setError(translateAuthError(err.message ?? 'Algo deu errado. Tente de novo.'));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-indigo-50 via-slate-50 to-violet-100 p-4">
+      <motion.div 
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        className="w-full max-w-md bg-white rounded-3xl p-8 shadow-xl border border-slate-100"
+      >
+        <div className="flex flex-col items-center mb-8">
+          <div className="w-16 h-16 bg-indigo-600 rounded-2xl flex items-center justify-center text-white mb-4 shadow-lg shadow-indigo-200">
+            <Lock size={32} />
+          </div>
+          <h1 className="text-2xl font-bold text-slate-800">Nova senha</h1>
+          <p className="text-slate-500 text-sm">Crie uma nova senha para sua conta</p>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          {error && (
+            <div className="p-3 bg-rose-50 text-rose-600 text-xs rounded-xl border border-rose-100">
+              {error}
+            </div>
+          )}
+          {success && (
+            <div className="p-3 bg-emerald-50 text-emerald-700 text-xs rounded-xl border border-emerald-100">
+              Senha alterada com sucesso!
+            </div>
+          )}
+          <div>
+            <label className="block text-xs font-bold text-slate-400 uppercase mb-1 ml-1">Nova senha</label>
+            <div className="relative">
+              <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
+              <input 
+                type="password" 
+                required
+                minLength={6}
+                value={password}
+                onChange={e => setPassword(e.target.value)}
+                placeholder="••••••••"
+                className="w-full pl-12 pr-4 py-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-indigo-500 outline-none transition-all"
+              />
+            </div>
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-slate-400 uppercase mb-1 ml-1">Confirmar nova senha</label>
+            <div className="relative">
+              <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
+              <input 
+                type="password" 
+                required
+                minLength={6}
+                value={confirm}
+                onChange={e => setConfirm(e.target.value)}
+                placeholder="••••••••"
+                className="w-full pl-12 pr-4 py-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-indigo-500 outline-none transition-all"
+              />
+            </div>
+          </div>
+          <button 
+            disabled={loading || success}
+            type="submit" 
+            className="btn-primary w-full py-3"
+          >
+            {loading ? 'Salvando...' : 'Salvar nova senha'}
+          </button>
+        </form>
       </motion.div>
     </div>
   );
@@ -220,6 +398,10 @@ const apiFetch = (url: string, options: any = {}) => {
 
 export default function App() {
   const [session, setSession] = useState<any>(null);
+  // true quando o usuário chegou pelo link de recuperação de senha
+  const [passwordRecovery, setPasswordRecovery] = useState(
+    () => window.location.hash.includes('type=recovery'),
+  );
   const [activeTab, setActiveTab] = useState('dashboard');
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [company, setCompany] = useState<CompanyInfo | null>(null);
@@ -232,7 +414,10 @@ export default function App() {
       currentAccessToken = session?.access_token ?? null;
     });
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        setPasswordRecovery(true);
+      }
       setSession(session);
       currentAccessToken = session?.access_token ?? null;
     });
@@ -269,6 +454,10 @@ export default function App() {
   const handleLogout = async () => {
     await supabase.auth.signOut();
   };
+
+  if (passwordRecovery) {
+    return <ResetPassword onDone={() => setPasswordRecovery(false)} />;
+  }
 
   if (!session) {
     return <Login />;
