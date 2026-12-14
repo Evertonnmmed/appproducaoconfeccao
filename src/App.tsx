@@ -21,6 +21,8 @@ import {
   LogOut,
   Mail,
   Lock,
+  Download,
+  Crown,
   User as UserIcon
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
@@ -98,6 +100,85 @@ const Badge = ({ children, variant = 'default' }: { children: React.ReactNode, v
     </span>
   );
 };
+
+// --- PWA: botão "Instalar app" ---
+
+// Evento do Chrome/Android que permite disparar o prompt de instalação.
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
+
+function isStandalone(): boolean {
+  return (
+    window.matchMedia('(display-mode: standalone)').matches ||
+    (window.navigator as any).standalone === true
+  );
+}
+
+function isIOS(): boolean {
+  return /iphone|ipad|ipod/i.test(window.navigator.userAgent);
+}
+
+// Some quando o app já está instalado (standalone). No Android/Chrome usa
+// o beforeinstallprompt; no iOS (sem esse evento) mostra a instrução
+// manual de adicionar à tela de início.
+function InstallAppButton({ collapsed }: { collapsed: boolean }) {
+  const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [installed, setInstalled] = useState(() => isStandalone());
+  const [showIOSHint, setShowIOSHint] = useState(false);
+
+  useEffect(() => {
+    const onBeforeInstallPrompt = (e: Event) => {
+      e.preventDefault();
+      setDeferredPrompt(e as BeforeInstallPromptEvent);
+    };
+    const onAppInstalled = () => {
+      setInstalled(true);
+      setDeferredPrompt(null);
+    };
+    window.addEventListener('beforeinstallprompt', onBeforeInstallPrompt);
+    window.addEventListener('appinstalled', onAppInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstallPrompt);
+      window.removeEventListener('appinstalled', onAppInstalled);
+    };
+  }, []);
+
+  if (installed) return null;
+  if (!deferredPrompt && !isIOS()) return null;
+
+  const handleClick = async () => {
+    if (deferredPrompt) {
+      await deferredPrompt.prompt();
+      const { outcome } = await deferredPrompt.userChoice;
+      if (outcome === 'accepted') setInstalled(true);
+      setDeferredPrompt(null);
+    } else {
+      setShowIOSHint((v) => !v);
+    }
+  };
+
+  return (
+    <div>
+      <button
+        onClick={handleClick}
+        className="w-full flex items-center gap-3 px-3 py-3 rounded-xl text-indigo-600 hover:bg-indigo-50 transition-all"
+      >
+        <Download size={20} className="shrink-0" />
+        <span className={`font-medium whitespace-nowrap transition-all duration-300 overflow-hidden ${collapsed ? 'w-0 opacity-0' : 'w-full opacity-100'}`}>
+          Instalar app
+        </span>
+      </button>
+      {showIOSHint && !collapsed && (
+        <p className="px-3 pb-2 text-xs text-slate-500 leading-relaxed">
+          No Safari, toque em <strong>Compartilhar</strong> e depois em{' '}
+          <strong>Adicionar à Tela de Início</strong>.
+        </p>
+      )}
+    </div>
+  );
+}
 
 // --- Auth Components ---
 
@@ -396,6 +477,113 @@ const apiFetch = (url: string, options: any = {}) => {
   });
 };
 
+// --- Assinatura (paywall) ---
+
+interface SubscriptionInfo {
+  access: boolean;
+  days_left: number;
+  subscription: {
+    status: 'trial' | 'active' | 'past_due' | 'canceled' | 'expired';
+    plan: string;
+    trial_ends_at: string | null;
+    current_period_end: string | null;
+  };
+}
+
+// Checkout do provedor de pagamento (Hotmart, Stripe etc.) e rótulo do
+// preço vêm de variáveis de ambiente — sem elas, a assinatura fica
+// "em breve" e nada é cobrado.
+const CHECKOUT_URL: string | undefined = import.meta.env.VITE_CHECKOUT_URL;
+const PLAN_PRICE_LABEL: string =
+  import.meta.env.VITE_PLAN_PRICE_LABEL || 'R$ 49,90/mês';
+
+function SubscribeButton({ className = '' }: { className?: string }) {
+  if (!CHECKOUT_URL) {
+    return (
+      <button disabled className={`btn-primary ${className}`}>
+        Assinatura em breve
+      </button>
+    );
+  }
+  return (
+    <a
+      href={CHECKOUT_URL}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={`btn-primary ${className}`}
+    >
+      <Crown size={18} />
+      Assinar agora
+    </a>
+  );
+}
+
+// Tela exibida quando o teste terminou e não há assinatura ativa.
+function Paywall({ onLogout }: { onLogout: () => void }) {
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-indigo-50 via-slate-50 to-violet-100 p-4">
+      <motion.div
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        className="w-full max-w-md bg-white rounded-3xl p-8 shadow-xl border border-slate-100"
+      >
+        <div className="flex flex-col items-center mb-8 text-center">
+          <div className="w-16 h-16 bg-indigo-600 rounded-2xl flex items-center justify-center text-white mb-4 shadow-lg shadow-indigo-200">
+            <Factory size={32} />
+          </div>
+          <h1 className="text-2xl font-bold text-slate-800">Seu período de teste terminou</h1>
+          <p className="text-slate-500 text-sm mt-2">
+            Assine o FIBRALTEX para continuar gerenciando sua confecção.
+            Seus dados estão salvos e voltam assim que a assinatura estiver ativa.
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-indigo-100 bg-indigo-50/60 p-5 mb-6 text-center">
+          <p className="text-xs font-bold text-indigo-500 uppercase tracking-wider">Plano mensal</p>
+          <p className="text-3xl font-extrabold text-slate-800 mt-1">{PLAN_PRICE_LABEL}</p>
+          <p className="text-xs text-slate-500 mt-2">
+            Estoque, ordens de produção, equipe e chão de fábrica sem limites.
+          </p>
+        </div>
+
+        <SubscribeButton className="w-full py-3" />
+
+        <div className="mt-6 text-center">
+          <button
+            onClick={onLogout}
+            className="text-sm text-slate-500 hover:text-rose-600 transition-colors inline-flex items-center gap-2"
+          >
+            <LogOut size={16} />
+            Sair
+          </button>
+        </div>
+      </motion.div>
+    </div>
+  );
+}
+
+// Banner discreto durante o período de teste.
+function TrialBanner({ daysLeft }: { daysLeft: number }) {
+  return (
+    <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-100 bg-indigo-50/70 px-4 py-3">
+      <p className="text-sm text-indigo-900">
+        <strong>Teste grátis:</strong> {daysLeft} dia{daysLeft === 1 ? '' : 's'} restante{daysLeft === 1 ? '' : 's'}.
+      </p>
+      {CHECKOUT_URL && (
+        <a
+          href={CHECKOUT_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="btn-primary py-2 px-4 text-sm"
+        >
+          <Crown size={16} />
+          Assinar
+        </a>
+      )}
+    </div>
+  );
+}
+
 export default function App() {
   const [session, setSession] = useState<any>(null);
   // true quando o usuário chegou pelo link de recuperação de senha
@@ -407,6 +595,8 @@ export default function App() {
   const [company, setCompany] = useState<CompanyInfo | null>(null);
   const [user, setUser] = useState<UserProfile | null>(null);
   const [dashboard, setDashboard] = useState<DashboardData | null>(null);
+  // null = ainda não carregou (ou falhou): não bloqueia o app.
+  const [subscription, setSubscription] = useState<SubscriptionInfo | null>(null);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
@@ -428,12 +618,28 @@ export default function App() {
   useEffect(() => {
     if (session) {
       fetchData();
+      fetchSubscription();
+    } else {
+      setSubscription(null);
     }
     // Close sidebar on mobile by default
     if (window.innerWidth < 1024) {
       setIsSidebarOpen(false);
     }
   }, [activeTab, session]);
+
+  const fetchSubscription = async () => {
+    try {
+      const res = await apiFetch('/api/subscription');
+      if (!res.ok) return; // erro (ex.: migration pendente) não bloqueia
+      const data = await res.json();
+      if (typeof data?.access === 'boolean') {
+        setSubscription(data as SubscriptionInfo);
+      }
+    } catch (error) {
+      console.error('Error fetching subscription:', error);
+    }
+  };
 
   const fetchData = async () => {
     try {
@@ -461,6 +667,11 @@ export default function App() {
 
   if (!session) {
     return <Login />;
+  }
+
+  // Paywall: teste encerrado e sem assinatura ativa.
+  if (subscription && !subscription.access) {
+    return <Paywall onLogout={handleLogout} />;
   }
 
   const renderContent = () => {
@@ -537,6 +748,7 @@ export default function App() {
             </div>
           </div>
           <div className="p-4 border-t border-slate-100">
+            <InstallAppButton collapsed={!isSidebarOpen} />
             <button 
               onClick={handleLogout}
               className="w-full flex items-center gap-3 px-3 py-3 rounded-xl text-slate-500 hover:bg-rose-50 hover:text-rose-600 transition-all group"
@@ -581,6 +793,9 @@ export default function App() {
         </header>
 
         <div className="p-4 lg:p-8 max-w-7xl mx-auto">
+          {subscription?.access && subscription.subscription.status === 'trial' && (
+            <TrialBanner daysLeft={subscription.days_left} />
+          )}
           <AnimatePresence mode="wait">
             <motion.div
               key={activeTab}

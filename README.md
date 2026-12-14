@@ -65,6 +65,66 @@ npx vercel dev               # front + functions em http://localhost:3000
 > `npm run dev` sobe só o front (Vite); as chamadas `/api/*` precisam do
 > `vercel dev` para funcionar localmente.
 
+## App instalável (PWA)
+
+O FIBRALTEX é um PWA: no Android/Chrome aparece o botão **Instalar app**
+na barra lateral (prompt nativo de instalação); no iPhone/iPad, o botão
+mostra a instrução *Compartilhar → Adicionar à Tela de Início*. Depois de
+instalado, abre em tela cheia com ícone próprio, como um app.
+
+- `public/manifest.webmanifest` + ícones em `public/icons/`.
+- `public/sw.js`: service worker que cacheia só o app shell
+  (stale-while-revalidate). Nunca cacheia `/api/` nem autenticação.
+- Registrado em `src/main.tsx` apenas em produção.
+
+## Assinatura (paywall)
+
+Base agnóstica de provedor para vender o acesso:
+
+1. Rode [`supabase/migrations/002_subscriptions.sql`](supabase/migrations/002_subscriptions.sql)
+   no SQL Editor (tabela `subscriptions` com RLS de leitura; escrita só
+   via service role).
+2. Todo usuário novo ganha **7 dias de teste** automaticamente na
+   primeira chamada a `GET /api/subscription`. Durante o teste, um
+   banner mostra os dias restantes; ao terminar sem assinatura ativa,
+   o app mostra a tela de assinatura (paywall).
+3. Configure o checkout nas variáveis de ambiente da Vercel:
+   `VITE_CHECKOUT_URL` (link de pagamento, ex.: Hotmart) e
+   `VITE_PLAN_PRICE_LABEL` (ex.: `R$ 49,90/mês`). Sem o link, o botão
+   aparece como "Assinatura em breve".
+4. Para liberar quem pagou, o webhook do provedor deve atualizar a
+   linha em `subscriptions` (`status = 'active'`,
+   `current_period_end`, `provider`, `provider_customer_id`,
+   `provider_subscription_id`) usando a service role no servidor —
+   para a Hotmart, já implementado (ver abaixo).
+
+### Webhook da Hotmart
+
+`POST /api/webhooks/hotmart` ativa/cancela a assinatura conforme os
+eventos da Hotmart. Para configurar:
+
+1. Na Vercel, cadastre a variável secreta `HOTMART_HOTTOK` com o
+   Hottok gerado pela Hotmart (o webhook valida o header
+   `x-hotmart-hottok` contra ela; sem a variável, responde `500`).
+2. No painel da Hotmart (Ferramentas > Webhook), cadastre a URL
+   `https://appproducaoconfeccao.vercel.app/api/webhooks/hotmart`
+   (ajuste o domínio se usar um próprio) e marque os eventos:
+   **Compra aprovada**, **Compra completa**, **Compra atrasada**,
+   **Compra protestada** (chargeback em andamento), **Cancelamento de
+   assinatura**, **Compra cancelada**, **Compra reembolsada** e
+   **Chargeback**.
+3. O casamento é pelo **e-mail**: o comprador precisa assinar na
+   Hotmart com o mesmo e-mail da conta no FIBRALTEX. Se não houver
+   conta com aquele e-mail, o webhook responde `200` e ignora (não
+   trava a fila) — a ativação só acontece num evento futuro, já com a
+   conta criada.
+
+Comportamento: compra aprovada/completa → `active` com vencimento de
+35 dias (cada renovação aprovada renova); atrasada/protestada →
+`past_due`; cancelamento de assinatura/compra cancelada → `canceled`;
+reembolso/chargeback → `expired`. Outros eventos são ignorados com
+`200`.
+
 ## Segurança
 
 - Nenhum segredo no bundle do cliente: só URL pública + anon key (com RLS).

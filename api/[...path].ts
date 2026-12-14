@@ -8,6 +8,7 @@
 // individuais: mesmos caminhos, métodos, formatos de resposta, auth por
 // Bearer token do Supabase, validação whitelist e isolamento por user_id.
 
+import { timingSafeEqual } from 'node:crypto';
 import {
   HttpError,
   readBody,
@@ -158,6 +159,234 @@ const settingsProfileHandler: ApiHandler = withErrorHandling(async (req, res) =>
     .upsert({ ...values, user_id: user.id }, { onConflict: 'user_id' });
   if (error) throw new HttpError(500, 'Erro ao salvar o perfil.');
   sendJson(res, 200, { success: true });
+});
+
+// Assinatura do usuário (base do paywall). Na primeira consulta cria o
+// registro com 7 dias de teste (trial_ends_at vem do default da tabela).
+// access = trial dentro do prazo OU assinatura ativa vigente. A escrita
+// de status/plano é do webhook do provedor de pagamento (service role);
+// aqui só lemos/criamos o trial.
+const subscriptionHandler: ApiHandler = withErrorHandling(async (req, res) => {
+  requireMethod(req, ['GET']);
+  const user = await requireUser(req);
+  const supabase = getAdminClient();
+
+  const { error: upsertError } = await supabase
+    .from('subscriptions')
+    .upsert({ user_id: user.id }, { onConflict: 'user_id', ignoreDuplicates: true });
+  if (upsertError) throw new HttpError(500, 'Erro ao carregar a assinatura.');
+
+  const { data: subscription, error } = await supabase
+    .from('subscriptions')
+    .select('*')
+    .eq('user_id', user.id)
+    .single();
+  if (error || !subscription) {
+    throw new HttpError(500, 'Erro ao carregar a assinatura.');
+  }
+
+  const now = Date.now();
+  const trialEndsAt = subscription.trial_ends_at
+    ? new Date(subscription.trial_ends_at).getTime()
+    : null;
+  const periodEnd = subscription.current_period_end
+    ? new Date(subscription.current_period_end).getTime()
+    : null;
+
+  const inTrial = subscription.status === 'trial' && trialEndsAt !== null && trialEndsAt > now;
+  const active =
+    subscription.status === 'active' && (periodEnd === null || periodEnd > now);
+  const daysLeft = inTrial
+    ? Math.max(0, Math.ceil((trialEndsAt - now) / (24 * 60 * 60 * 1000)))
+    : 0;
+
+  sendJson(res, 200, {
+    subscription,
+    access: inTrial || active,
+    days_left: daysLeft,
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Webhook da Hotmart (POST /api/webhooks/hotmart)
+//
+// Sem auth de usuário: a Hotmart autentica com o header x-hotmart-hottok,
+// comparado em tempo constante com HOTMART_HOTTOK (env secreta da Vercel).
+// O comprador é casado com a conta do app pelo e-mail da compra — por isso
+// o e-mail usado na Hotmart precisa ser o mesmo do cadastro no FIBRALTEX.
+// Erros transitórios (banco/Auth) retornam 500 para a Hotmart reenviar;
+// casos definitivos (evento ignorado, usuário não encontrado) retornam 200
+// para não travar a fila de webhooks.
+// ---------------------------------------------------------------------------
+
+type SubscriptionStatus = 'active' | 'past_due' | 'canceled' | 'expired';
+
+const HOTMART_EVENT_STATUS: Record<string, SubscriptionStatus> = {
+  PURCHASE_APPROVED: 'active',
+  PURCHASE_COMPLETE: 'active',
+  PURCHASE_DELAYED: 'past_due',
+  PURCHASE_PROTEST: 'past_due',
+  SUBSCRIPTION_CANCELLATION: 'canceled',
+  PURCHASE_CANCELED: 'canceled',
+  PURCHASE_REFUNDED: 'expired',
+  PURCHASE_CHARGEBACK: 'expired',
+};
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function asString(value: unknown): string | null {
+  return typeof value === 'string' && value.trim() !== '' ? value.trim() : null;
+}
+
+/** Comparação em tempo constante (tamanhos diferentes já reprovam). */
+function tokenMatches(received: string | null, expected: string): boolean {
+  if (!received) return false;
+  const a = Buffer.from(received);
+  const b = Buffer.from(expected);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+/** Acha o usuário do Supabase Auth pelo e-mail (case-insensitive). */
+async function findUserIdByEmail(email: string): Promise<string | null> {
+  const supabase = getAdminClient();
+  const target = email.toLowerCase();
+  const perPage = 1000;
+  // Teto de páginas só como trava de segurança contra loop infinito.
+  for (let page = 1; page <= 100; page += 1) {
+    const { data, error } = await supabase.auth.admin.listUsers({ page, perPage });
+    if (error) throw new HttpError(500, 'Erro interno do servidor.');
+    const users = data?.users ?? [];
+    const found = users.find((u) => u.email?.trim().toLowerCase() === target);
+    if (found) return found.id;
+    if (users.length < perPage) return null;
+  }
+  return null;
+}
+
+const hotmartWebhookHandler: ApiHandler = withErrorHandling(async (req, res) => {
+  requireMethod(req, ['POST']);
+
+  const expectedToken = process.env.HOTMART_HOTTOK;
+  if (!expectedToken) {
+    // Sem o segredo configurado não dá para confiar em nenhum payload.
+    console.error('HOTMART_HOTTOK não configurado; webhook recusado.');
+    throw new HttpError(500, 'Erro interno do servidor.');
+  }
+  const header = req.headers['x-hotmart-hottok'] ?? req.headers['X-Hotmart-Hottok'];
+  const receivedToken = asString(Array.isArray(header) ? header[0] : header);
+  if (!tokenMatches(receivedToken, expectedToken)) {
+    throw new HttpError(401, 'Não autorizado.');
+  }
+
+  const body = readBody(req);
+  const event = asString(body['event']) ?? '';
+  const status = HOTMART_EVENT_STATUS[event];
+  if (!status) {
+    sendJson(res, 200, { ok: true, ignored: 'event' });
+    return;
+  }
+
+  const data = asRecord(body['data']);
+  const buyer = asRecord(data['buyer']);
+  const subscriber = asRecord(data['subscriber']);
+  const subscription = asRecord(data['subscription']);
+  const subscriptionSubscriber = asRecord(subscription['subscriber']);
+  const purchase = asRecord(data['purchase']);
+
+  const email =
+    asString(buyer['email']) ??
+    asString(subscriber['email']) ??
+    asString(subscriptionSubscriber['email']);
+  if (!email) {
+    console.warn(`Webhook Hotmart ${event} sem e-mail do comprador; ignorado.`);
+    sendJson(res, 200, { ok: true, ignored: 'missing_email' });
+    return;
+  }
+
+  const userId = await findUserIdByEmail(email);
+  if (!userId) {
+    // Compra com e-mail diferente do cadastro (ou conta ainda não criada).
+    // 200 para a Hotmart não reenviar; log só com o domínio, sem o e-mail.
+    const domain = email.split('@')[1] ?? 'desconhecido';
+    console.warn(`Webhook Hotmart ${event}: usuário não encontrado (domínio ${domain}).`);
+    sendJson(res, 200, { ok: true, ignored: 'user_not_found' });
+    return;
+  }
+
+  const supabase = getAdminClient();
+  const now = new Date();
+  const providerSubscriptionId =
+    asString(subscriptionSubscriber['code']) ??
+    asString(subscriber['code']) ??
+    asString(purchase['transaction']);
+  const providerCustomerId = asString(buyer['code']) ?? asString(subscriber['code']);
+  const planName = asString(asRecord(subscription['plan'])['name']);
+
+  if (status === 'active') {
+    // 35 dias: margem sobre o mês da assinatura; cada renovação aprovada
+    // (novo PURCHASE_APPROVED) empurra o vencimento para frente.
+    const periodEnd = new Date(now.getTime() + 35 * 24 * 60 * 60 * 1000);
+    const { error } = await supabase.from('subscriptions').upsert(
+      {
+        user_id: userId,
+        status,
+        provider: 'hotmart',
+        ...(providerSubscriptionId
+          ? { provider_subscription_id: providerSubscriptionId }
+          : {}),
+        ...(providerCustomerId ? { provider_customer_id: providerCustomerId } : {}),
+        ...(planName ? { plan: planName } : {}),
+        current_period_end: periodEnd.toISOString(),
+        updated_at: now.toISOString(),
+      },
+      { onConflict: 'user_id' },
+    );
+    if (error) throw new HttpError(500, 'Erro interno do servidor.');
+  } else {
+    const { data: existing, error: selectError } = await supabase
+      .from('subscriptions')
+      .select('user_id')
+      .eq('user_id', userId)
+      .maybeSingle();
+    if (selectError) throw new HttpError(500, 'Erro interno do servidor.');
+
+    if (existing) {
+      const { error } = await supabase
+        .from('subscriptions')
+        .update({
+          status,
+          provider: 'hotmart',
+          ...(providerSubscriptionId
+            ? { provider_subscription_id: providerSubscriptionId }
+            : {}),
+          updated_at: now.toISOString(),
+        })
+        .eq('user_id', userId);
+      if (error) throw new HttpError(500, 'Erro interno do servidor.');
+    } else {
+      // Sem linha prévia: cria já no status final e com o trial vencido,
+      // para o GET /api/subscription não liberar 7 dias grátis depois.
+      const { error } = await supabase.from('subscriptions').insert({
+        user_id: userId,
+        status,
+        provider: 'hotmart',
+        ...(providerSubscriptionId
+          ? { provider_subscription_id: providerSubscriptionId }
+          : {}),
+        ...(providerCustomerId ? { provider_customer_id: providerCustomerId } : {}),
+        ...(planName ? { plan: planName } : {}),
+        trial_ends_at: now.toISOString(),
+        updated_at: now.toISOString(),
+      });
+      if (error) throw new HttpError(500, 'Erro interno do servidor.');
+    }
+  }
+
+  sendJson(res, 200, { ok: true });
 });
 
 const orderStatusHandler: ApiHandler = withErrorHandling(async (req, res) => {
@@ -325,6 +554,12 @@ export default withErrorHandling(async (req, res) => {
   }
   if (segments.length === 1 && resource === 'settings') {
     return settingsHandler(req, res);
+  }
+  if (segments.length === 1 && resource === 'subscription') {
+    return subscriptionHandler(req, res);
+  }
+  if (segments.length === 2 && resource === 'webhooks' && second === 'hotmart') {
+    return hotmartWebhookHandler(req, res);
   }
   if (segments.length === 2 && resource === 'settings' && second === 'company') {
     return settingsCompanyHandler(req, res);
