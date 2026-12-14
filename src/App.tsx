@@ -40,16 +40,27 @@ import {
 // --- Components ---
 
 const SidebarItem = ({ icon: Icon, label, active, collapsed, onClick }: { icon: any, label: string, active: boolean, collapsed: boolean, onClick: () => void }) => (
-  <button
+  <motion.button
     onClick={onClick}
-    className={`w-full flex items-center gap-3 px-3 py-3 rounded-xl transition-all duration-300 group relative ${
-      active 
-        ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-200' 
-        : 'text-slate-500 hover:bg-slate-100'
+    whileHover={{ x: collapsed ? 0 : 2 }}
+    whileTap={{ scale: 0.97 }}
+    transition={{ type: 'spring', stiffness: 400, damping: 28 }}
+    aria-current={active ? 'page' : undefined}
+    className={`w-full flex items-center gap-3 px-3 py-3 rounded-xl transition-colors duration-200 group relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 ${
+      active
+        ? 'text-white'
+        : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'
     }`}
   >
-    <Icon size={20} className="shrink-0" />
-    <span className={`font-medium whitespace-nowrap transition-all duration-300 overflow-hidden ${collapsed ? 'w-0 opacity-0' : 'w-full opacity-100'}`}>
+    {active && (
+      <motion.span
+        layoutId="sidebar-active-pill"
+        transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+        className="absolute inset-0 bg-gradient-to-r from-indigo-600 to-violet-600 rounded-xl shadow-lg shadow-indigo-200"
+      />
+    )}
+    <Icon size={20} className="shrink-0 relative z-10" />
+    <span className={`relative z-10 font-medium whitespace-nowrap transition-all duration-300 overflow-hidden ${collapsed ? 'w-0 opacity-0' : 'w-full opacity-100'}`}>
       {label}
     </span>
     {collapsed && (
@@ -58,11 +69,11 @@ const SidebarItem = ({ icon: Icon, label, active, collapsed, onClick }: { icon: 
         <div className="absolute top-1/2 -left-1 -translate-y-1/2 w-2 h-2 bg-slate-900 rotate-45" />
       </div>
     )}
-  </button>
+  </motion.button>
 );
 
 const Card = ({ children, title, action }: { children: React.ReactNode, title?: string, action?: React.ReactNode }) => (
-  <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100">
+  <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 transition-shadow duration-300 hover:shadow-md hover:shadow-slate-200/60">
     {(title || action) && (
       <div className="flex justify-between items-center mb-6">
         {title && <h3 className="text-lg font-semibold text-slate-800">{title}</h3>}
@@ -118,7 +129,7 @@ function Login() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4">
+    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-indigo-50 via-slate-50 to-violet-100 p-4">
       <motion.div 
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
@@ -169,7 +180,7 @@ function Login() {
           <button 
             disabled={loading}
             type="submit" 
-            className="w-full py-3 bg-indigo-600 text-white rounded-xl font-bold hover:bg-indigo-700 transition-all shadow-lg shadow-indigo-100 disabled:opacity-50"
+            className="btn-primary w-full py-3"
           >
             {loading ? 'Processando...' : (isSignUp ? 'Criar Conta' : 'Entrar')}
           </button>
@@ -190,7 +201,9 @@ function Login() {
 
 // --- Main App ---
 
-let currentUserId = 'default_user';
+// Access token da sessão Supabase. A API valida o JWT no servidor e
+// deriva o usuário dele — nenhum id é enviado pelo cliente.
+let currentAccessToken: string | null = null;
 
 const apiFetch = (url: string, options: any = {}) => {
   return fetch(url, {
@@ -198,8 +211,10 @@ const apiFetch = (url: string, options: any = {}) => {
     headers: {
       ...options.headers,
       'Content-Type': 'application/json',
-      'x-user-id': currentUserId
-    }
+      ...(currentAccessToken
+        ? { Authorization: `Bearer ${currentAccessToken}` }
+        : {}),
+    },
   });
 };
 
@@ -214,12 +229,12 @@ export default function App() {
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
       setSession(session);
-      currentUserId = session?.user?.id || 'default_user';
+      currentAccessToken = session?.access_token ?? null;
     });
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       setSession(session);
-      currentUserId = session?.user?.id || 'default_user';
+      currentAccessToken = session?.access_token ?? null;
     });
 
     return () => subscription.unsubscribe();
@@ -352,7 +367,7 @@ export default function App() {
           <div className="flex items-center gap-4">
             <button 
               onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-              className="p-2 hover:bg-slate-100 rounded-lg text-slate-500"
+              className="btn-icon hover:bg-slate-100"
             >
               {isSidebarOpen ? <X size={20} /> : <Menu size={20} />}
             </button>
@@ -380,10 +395,10 @@ export default function App() {
           <AnimatePresence mode="wait">
             <motion.div
               key={activeTab}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              transition={{ duration: 0.2 }}
+              initial={{ opacity: 0, y: 16, scale: 0.995 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -8, scale: 0.995 }}
+              transition={{ type: 'spring', stiffness: 260, damping: 30 }}
             >
               {renderContent()}
             </motion.div>
@@ -439,12 +454,30 @@ function DashboardView({ dashboard, user, onUpdate }: { dashboard: DashboardData
         <p className="text-slate-500">Bem-vindo ao painel de controle da sua confecção.</p>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        <StatCard title="Ordens Ativas" value={dashboard?.activeOrders || 0} icon={ClipboardList} color="indigo" />
-        <StatCard title="Alertas de Estoque" value={dashboard?.lowStockAlerts || 0} icon={AlertTriangle} color="amber" />
-        <StatCard title="Peças Produzidas" value={dashboard?.totalProduced || 0} icon={CheckCircle2} color="emerald" />
-        <StatCard title="Eficiência Média" value={`${dashboard?.efficiency || 0}%`} icon={Factory} color="indigo" />
-      </div>
+      <motion.div
+        className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6"
+        initial="hidden"
+        animate="show"
+        variants={{ hidden: {}, show: { transition: { staggerChildren: 0.07 } } }}
+      >
+        {[
+          { title: 'Ordens Ativas', value: dashboard?.activeOrders || 0, icon: ClipboardList, color: 'indigo' },
+          { title: 'Alertas de Estoque', value: dashboard?.lowStockAlerts || 0, icon: AlertTriangle, color: 'amber' },
+          { title: 'Peças Produzidas', value: dashboard?.totalProduced || 0, icon: CheckCircle2, color: 'emerald' },
+          { title: 'Eficiência Média', value: `${dashboard?.efficiency || 0}%`, icon: Factory, color: 'indigo' },
+        ].map((stat) => (
+          <motion.div
+            key={stat.title}
+            variants={{
+              hidden: { opacity: 0, y: 18 },
+              show: { opacity: 1, y: 0, transition: { type: 'spring', stiffness: 260, damping: 26 } },
+            }}
+            whileHover={{ y: -3 }}
+          >
+            <StatCard {...stat} />
+          </motion.div>
+        ))}
+      </motion.div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         <div className="lg:col-span-2 space-y-8">
@@ -677,7 +710,7 @@ function InventoryView({ onUpdate }: { onUpdate: () => void }) {
         <h2 className="text-2xl font-bold text-slate-800">Gestão de Estoque</h2>
         <button 
           onClick={() => { setEditingItem(null); setIsModalOpen(true); }}
-          className="w-full sm:w-auto bg-indigo-600 text-white px-4 py-2 rounded-xl flex items-center justify-center gap-2 hover:bg-indigo-700 transition-colors"
+          className="btn-primary w-full sm:w-auto"
         >
           <Plus size={20} /> Novo Insumo
         </button>
@@ -709,14 +742,14 @@ function InventoryView({ onUpdate }: { onUpdate: () => void }) {
                   <td className="py-4 text-right space-x-2">
                     <button 
                       onClick={() => { setEditingItem(item); setIsModalOpen(true); }}
-                      className="p-2 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors"
+                      className="btn-icon hover:text-indigo-600 hover:bg-indigo-50"
                       title="Editar Insumo"
                     >
                       <Settings2 size={18} />
                     </button>
                     <button 
                       onClick={() => handleDelete(item.id)}
-                      className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
+                      className="btn-icon hover:text-rose-600 hover:bg-rose-50"
                       title="Excluir Insumo"
                     >
                       <Trash2 size={18} />
@@ -766,7 +799,7 @@ function ProductsView({ onUpdate }: { onUpdate: () => void }) {
         <h2 className="text-2xl font-bold text-slate-800">Catálogo de Produtos</h2>
         <button 
           onClick={() => { setEditingProduct(null); setIsModalOpen(true); }}
-          className="w-full sm:w-auto bg-indigo-600 text-white px-4 py-2 rounded-xl flex items-center justify-center gap-2 hover:bg-indigo-700 transition-colors"
+          className="btn-primary w-full sm:w-auto"
         >
           <Plus size={20} /> Novo Produto
         </button>
@@ -864,7 +897,7 @@ function OperationsView({ onUpdate }: { onUpdate: () => void }) {
         <h2 className="text-2xl font-bold text-slate-800">CADASTRO DE OPs</h2>
         <button 
           onClick={() => { setEditingOp(null); setIsModalOpen(true); }}
-          className="bg-indigo-600 text-white px-4 py-2 rounded-xl flex items-center gap-2 hover:bg-indigo-700 transition-colors"
+          className="btn-primary"
         >
           <Plus size={20} /> Nova OP
         </button>
@@ -894,13 +927,13 @@ function OperationsView({ onUpdate }: { onUpdate: () => void }) {
                   <td className="py-4 text-right space-x-2">
                     <button 
                       onClick={() => { setEditingOp(op); setIsModalOpen(true); }}
-                      className="p-2 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg"
+                      className="btn-icon hover:text-indigo-600 hover:bg-indigo-50"
                     >
                       <Settings2 size={18} />
                     </button>
                     <button 
                       onClick={() => handleDelete(op.id)}
-                      className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg"
+                      className="btn-icon hover:text-rose-600 hover:bg-rose-50"
                     >
                       <Trash2 size={18} />
                     </button>
@@ -949,7 +982,7 @@ function TeamView({ onUpdate }: { onUpdate: () => void }) {
         <h2 className="text-2xl font-bold text-slate-800">Gestão da Equipe</h2>
         <button 
           onClick={() => { setEditingMember(null); setIsModalOpen(true); }}
-          className="w-full sm:w-auto bg-indigo-600 text-white px-4 py-2 rounded-xl flex items-center justify-center gap-2 hover:bg-indigo-700 transition-colors shadow-lg shadow-indigo-100"
+          className="btn-primary w-full sm:w-auto"
         >
           <Plus size={20} /> Novo Colaborador
         </button>
@@ -978,7 +1011,7 @@ function TeamView({ onUpdate }: { onUpdate: () => void }) {
                   </button>
                   <button 
                     onClick={() => handleDelete(member.id)}
-                    className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
+                    className="btn-icon hover:text-rose-600 hover:bg-rose-50"
                   >
                     <Trash2 size={16} />
                   </button>
@@ -1042,7 +1075,7 @@ function OrdersView({ onUpdate }: { onUpdate: () => void }) {
         <h2 className="text-2xl font-bold text-slate-800">Ordens de Produção</h2>
         <button 
           onClick={() => { setEditingOrder(null); setIsModalOpen(true); }}
-          className="w-full sm:w-auto bg-indigo-600 text-white px-4 py-2 rounded-xl flex items-center justify-center gap-2 hover:bg-indigo-700 transition-colors"
+          className="btn-primary w-full sm:w-auto"
         >
           <Plus size={20} /> Nova OP
         </button>
@@ -1106,7 +1139,7 @@ function OrdersView({ onUpdate }: { onUpdate: () => void }) {
                           fetchOrders();
                           onUpdate();
                         }}
-                        className="w-full py-2 bg-slate-50 hover:bg-indigo-50 text-slate-600 hover:text-indigo-600 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-2"
+                        className="btn-ghost btn-xs w-full py-2"
                       >
                         {status === 'Planejado' ? <Play size={14} /> : <CheckCircle2 size={14} />}
                         {status === 'Planejado' ? 'Iniciar Produção' : 'Finalizar OP'}
@@ -1230,7 +1263,7 @@ function ShopFloorView({ onUpdate }: { onUpdate: () => void }) {
               </div>
               <button 
                 type="submit"
-                className="bg-indigo-600 text-white px-4 py-2 rounded-lg text-sm font-bold hover:bg-indigo-700 transition-colors flex items-center justify-center gap-2"
+                className="btn-primary btn-sm"
               >
                 <Plus size={16} /> Adicionar
               </button>
@@ -1287,13 +1320,13 @@ function ShopFloorView({ onUpdate }: { onUpdate: () => void }) {
                               onUpdate();
                             }
                           }}
-                          className="py-2 bg-rose-50 text-rose-600 rounded-lg text-xs font-bold hover:bg-rose-100 transition-colors flex items-center justify-center gap-2"
+                          className="btn-danger-soft btn-xs py-2"
                         >
                           <Trash2 size={14} /> Excluir
                         </button>
                         <button 
                           onClick={() => updateStatus(log.id, 'Em Produção')}
-                          className="py-2 bg-indigo-600 text-white rounded-lg text-xs font-bold hover:bg-indigo-700 transition-colors flex items-center justify-center gap-2"
+                          className="btn-primary btn-xs py-2"
                         >
                           <Play size={14} /> Iniciar
                         </button>
@@ -1309,13 +1342,13 @@ function ShopFloorView({ onUpdate }: { onUpdate: () => void }) {
                         <div className="grid grid-cols-2 gap-2">
                           <button 
                             onClick={() => updateStatus(log.id, 'Aguardando')}
-                            className="py-2 bg-slate-100 text-slate-600 rounded-lg text-xs font-bold hover:bg-slate-200 transition-colors flex items-center justify-center gap-2"
+                            className="btn-secondary btn-xs py-2"
                           >
                             Reverter
                           </button>
                           <button 
                             onClick={() => updateStatus(log.id, 'Finalizado')}
-                            className="py-2 bg-emerald-600 text-white rounded-lg text-xs font-bold hover:bg-emerald-700 transition-colors flex items-center justify-center gap-2"
+                            className="btn-success btn-xs py-2"
                           >
                             <CheckCircle2 size={14} /> Finalizar
                           </button>
@@ -1327,11 +1360,11 @@ function ShopFloorView({ onUpdate }: { onUpdate: () => void }) {
                       <div className="space-y-3">
                         <div className="flex justify-between text-[10px] font-bold text-slate-400 uppercase">
                           <span>Concluído em</span>
-                          <span>{new Date(log.end_time).toLocaleTimeString()}</span>
+                          <span>{log.end_time ? new Date(log.end_time).toLocaleTimeString() : ''}</span>
                         </div>
                         <button 
                           onClick={() => updateStatus(log.id, 'Em Produção')}
-                          className="w-full py-2 bg-slate-100 text-slate-600 rounded-lg text-xs font-bold hover:bg-slate-200 transition-colors flex items-center justify-center gap-2"
+                          className="btn-secondary btn-xs w-full py-2"
                         >
                           Reverter para Produção
                         </button>
@@ -1750,7 +1783,7 @@ function SettingsView({ company, user, onUpdate }: { company: CompanyInfo | null
               <Input label="E-mail" value={companyForm.email} onChange={v => setCompanyForm({ ...companyForm, email: v })} />
             </div>
           </div>
-          <button onClick={saveCompany} className="w-full py-3 bg-indigo-600 text-white rounded-xl font-bold hover:bg-indigo-700 transition-colors shadow-lg shadow-indigo-100">
+          <button onClick={saveCompany} className="btn-primary w-full py-3">
             Salvar Dados da Empresa
           </button>
         </div>
@@ -1779,7 +1812,7 @@ function SettingsView({ company, user, onUpdate }: { company: CompanyInfo | null
             <Input label="E-mail" value={userForm.email} onChange={v => setUserForm({ ...userForm, email: v })} />
             <Input label="Cargo / Função" value={userForm.role} onChange={v => setUserForm({ ...userForm, role: v })} />
           </div>
-          <button onClick={saveProfile} className="w-full py-3 bg-indigo-600 text-white rounded-xl font-bold hover:bg-indigo-700 transition-colors shadow-lg shadow-indigo-100">
+          <button onClick={saveProfile} className="btn-primary w-full py-3">
             Salvar Perfil
           </button>
         </div>
@@ -1792,21 +1825,27 @@ function SettingsView({ company, user, onUpdate }: { company: CompanyInfo | null
 
 function Modal({ title, children, onClose }: { title: string, children: React.ReactNode, onClose: () => void }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
-      <motion.div 
-        initial={{ scale: 0.9, opacity: 0 }}
-        animate={{ scale: 1, opacity: 1 }}
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm"
+      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+    >
+      <motion.div
+        initial={{ scale: 0.92, opacity: 0, y: 16 }}
+        animate={{ scale: 1, opacity: 1, y: 0 }}
+        transition={{ type: 'spring', stiffness: 320, damping: 28 }}
         className="bg-white rounded-3xl w-full max-w-md overflow-hidden shadow-2xl"
       >
         <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-center">
           <h3 className="text-lg font-bold text-slate-800">{title}</h3>
-          <button onClick={onClose} className="p-2 hover:bg-slate-100 rounded-xl text-slate-400"><X size={20} /></button>
+          <button onClick={onClose} aria-label="Fechar" className="btn-icon hover:bg-slate-100"><X size={20} /></button>
         </div>
         <div className="p-6">
           {children}
         </div>
       </motion.div>
-    </div>
+    </motion.div>
   );
 }
 
@@ -1858,7 +1897,7 @@ function SupplyForm({ item, onSuccess }: { item: Supply | null, onSuccess: () =>
         </div>
       </div>
       <Input label="Estoque Mínimo" type="number" value={form.min_stock} onChange={v => setForm({ ...form, min_stock: Number(v) })} required />
-      <button type="submit" className="w-full py-3 bg-indigo-600 text-white rounded-xl font-bold hover:bg-indigo-700 transition-colors">
+      <button type="submit" className="btn-primary w-full py-3">
         {item ? 'Salvar Alterações' : 'Cadastrar Insumo'}
       </button>
     </form>
@@ -1940,7 +1979,7 @@ function ProductForm({ product, onSuccess }: { product: Product | null, onSucces
         <Input label="Custo Unitário (R$)" type="number" value={form.unit_cost} onChange={v => setForm({ ...form, unit_cost: Number(v) })} required />
       </div>
 
-      <button type="submit" className="w-full py-3 bg-indigo-600 text-white rounded-xl font-bold hover:bg-indigo-700 transition-colors shadow-lg shadow-indigo-100">
+      <button type="submit" className="btn-primary w-full py-3">
         {product ? 'Salvar Alterações' : 'Cadastrar Produto'}
       </button>
     </form>
@@ -1976,7 +2015,7 @@ function OperationForm({ op, onSuccess }: { op: Operation | null, onSuccess: () 
           <option value="Finalizado">Finalizado</option>
         </select>
       </div>
-      <button type="submit" className="w-full py-3 bg-indigo-600 text-white rounded-xl font-bold hover:bg-indigo-700 transition-colors">
+      <button type="submit" className="btn-primary w-full py-3">
         {op ? 'Salvar Alterações' : 'Cadastrar OP'}
       </button>
     </form>
@@ -2025,7 +2064,7 @@ function TeamForm({ member, onSuccess }: { member: TeamMember | null, onSuccess:
       </div>
       <Input label="Nome Completo" value={form.name} onChange={v => setForm({ ...form, name: v })} required />
       <Input label="Função" value={form.role} onChange={v => setForm({ ...form, role: v })} required />
-      <button type="submit" className="w-full py-3 bg-indigo-600 text-white rounded-xl font-bold hover:bg-indigo-700 transition-colors">
+      <button type="submit" className="btn-primary w-full py-3">
         {member ? 'Salvar Alterações' : 'Cadastrar Membro'}
       </button>
     </form>
@@ -2110,7 +2149,7 @@ function OrderForm({ order, products, operations, onSuccess }: { order: Producti
           <option value="Alta">Alta (Vermelho)</option>
         </select>
       </div>
-      <button type="submit" className="w-full py-3 bg-indigo-600 text-white rounded-xl font-bold hover:bg-indigo-700 transition-colors">
+      <button type="submit" className="btn-primary w-full py-3">
         {order ? 'Salvar Alterações' : 'Criar Ordem de Produção'}
       </button>
     </form>
@@ -2203,12 +2242,12 @@ function LogForm({ log, orders, team, operations, onSuccess }: { log: Production
           <button 
             type="button" 
             onClick={handleDelete}
-            className="px-6 py-3 border border-rose-200 text-rose-600 rounded-xl font-bold hover:bg-rose-50 transition-colors"
+            className="btn-danger-outline px-6 py-3"
           >
             Excluir
           </button>
         )}
-        <button type="submit" className="flex-1 py-3 bg-indigo-600 text-white rounded-xl font-bold hover:bg-indigo-700 transition-colors">
+        <button type="submit" className="btn-primary flex-1 py-3">
           {log ? 'Salvar Alterações' : 'Criar Apontamento'}
         </button>
       </div>
