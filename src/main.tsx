@@ -22,6 +22,14 @@ createRoot(document.getElementById('root')!).render(
 // o hot-reload com cache). O SW cacheia apenas o app shell — nunca /api/
 // nem autenticação (ver public/sw.js).
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  // Quando um service worker novo assume (deploy novo), recarrega uma vez
+  // para não ficar preso numa versão antiga do app.
+  let reloading = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (reloading) return;
+    reloading = true;
+    window.location.reload();
+  });
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js').catch((error) => {
       console.error('Falha ao registrar o service worker:', error);

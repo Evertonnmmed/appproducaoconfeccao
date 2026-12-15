@@ -213,3 +213,10 @@
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
   @apply bg-slate-400/60;
 }
+
+/* Impressão (relatórios): sem sidebar/header, conteúdo em largura total. */
+@media print {
+  aside, header { display: none !important; }
+  main { margin-left: 0 !important; }
+  body { background: #fff !important; }
+}

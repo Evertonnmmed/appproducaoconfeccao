@@ -12,7 +12,7 @@
 //   (Supabase fica fora por ser outro domínio);
 // - métodos diferentes de GET.
 
-const CACHE_NAME = 'fbraltex-shell-v1';
+const CACHE_NAME = 'fbraltex-shell-v2';
 const APP_SHELL = [
   '/',
   '/index.html',

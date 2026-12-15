@@ -534,6 +534,7 @@ let currentAccessToken: string | null = null;
 
 const apiFetch = (url: string, options: any = {}) => {
   return fetch(url, {
+    cache: 'no-store',
     ...options,
     headers: {
       ...options.headers,
@@ -1014,7 +1015,7 @@ function DashboardView({ dashboard, user, onUpdate }: { dashboard: DashboardData
 
           <Card title="Totais de Produção por OP">
             <div className="max-h-[400px] overflow-y-auto pr-2 custom-scrollbar">
-              <table className="w-full text-left text-sm">
+              <table className="w-full min-w-[460px] text-left text-sm">
                 <thead>
                   <tr className="border-b border-slate-100">
                     <th className="pb-3 font-semibold text-slate-600">OP</th>
@@ -1721,15 +1722,20 @@ function ProductionView({ onUpdate, focusOrderId, onFocusHandled }: {
       alert('Selecione o operador para apontar.');
       return;
     }
-    await apiFetch('/api/production-logs', {
+    const res = await apiFetch('/api/production-logs', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         order_id: order.id,
-        operator_id: pointingOperatorId,
+        operator_id: Number(pointingOperatorId),
         operation_id: op.id
       })
     });
+    if (!res.ok) {
+      const data = await res.json().catch(() => null);
+      alert(data?.error || 'Não foi possível registrar o apontamento. Tente novamente.');
+      return;
+    }
     setPointingOrderId(null);
     setPointingOperatorId('');
     fetchLogs();
@@ -1737,11 +1743,15 @@ function ProductionView({ onUpdate, focusOrderId, onFocusHandled }: {
   };
 
   const updateLogStatus = async (id: number, status: string) => {
-    await apiFetch(`/api/production-logs/${id}/status`, {
+    const res = await apiFetch(`/api/production-logs/${id}/status`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ status })
     });
+    if (!res.ok) {
+      const data = await res.json().catch(() => null);
+      alert(data?.error || 'Não foi possível atualizar o apontamento. Tente novamente.');
+    }
     fetchLogs();
     onUpdate();
   };
@@ -2157,10 +2167,40 @@ function ReportsView() {
   const [filterOperator, setFilterOperator] = useState('');
   const [filterFilial, setFilterFilial] = useState('');
 
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+
+  // Recarrega os dados do relatório. Sem isso, apontamentos feitos na
+  // tela Produção (ou em outro aparelho) não apareciam aqui até sair e
+  // voltar para a aba — o histórico parecia "não atualizar".
+  const refreshReports = async () => {
+    setRefreshing(true);
+    try {
+      const [logsRes, ordersRes, productsRes] = await Promise.all([
+        apiFetch('/api/production-logs'),
+        apiFetch('/api/orders'),
+        apiFetch('/api/products'),
+      ]);
+      if (logsRes.ok) setLogs(await logsRes.json());
+      if (ordersRes.ok) setOrders(await ordersRes.json());
+      if (productsRes.ok) setProducts(await productsRes.json());
+      setLastUpdated(new Date());
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
   useEffect(() => {
-    apiFetch('/api/production-logs').then(res => res.json()).then(setLogs);
-    apiFetch('/api/orders').then(res => res.json()).then(setOrders);
-    apiFetch('/api/products').then(res => res.json()).then(setProducts);
+    refreshReports();
+    const onFocus = () => refreshReports();
+    const onVisible = () => { if (document.visibilityState === 'visible') refreshReports(); };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const moveSection = (index: number, direction: 'up' | 'down') => {
@@ -2255,7 +2295,7 @@ function ReportsView() {
   const getSectionTitleControls = (title: string, index: number, total: number) => (
     <div className="flex justify-between items-center w-full group">
       <span className="font-bold text-slate-800 text-lg">{title}</span>
-      <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+      <div className="flex gap-1 opacity-60 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity print:hidden">
         <button onClick={() => moveSection(index, 'up')} disabled={index === 0} className="p-1 rounded bg-slate-100 hover:bg-slate-200 disabled:opacity-30">▲</button>
         <button onClick={() => moveSection(index, 'down')} disabled={index === total - 1} className="p-1 rounded bg-slate-100 hover:bg-slate-200 disabled:opacity-30">▼</button>
       </div>
@@ -2267,7 +2307,7 @@ function ReportsView() {
       return (
         <div key="kpis" className="w-full">
           {getSectionTitleControls('Visão Geral', index, 3)}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mt-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-4">
             {/* Cards KPI... */}
             <Card>
               <div className="flex items-center gap-4">
@@ -2311,10 +2351,10 @@ function ReportsView() {
       return (
         <div key="ordens" className="w-full">
           {getSectionTitleControls('Progresso de Ordens', index, 3)}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-4">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4 items-start">
             <Card title="Peças Produzidas (Finalizadas)">
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
+                <table className="w-full min-w-[460px] text-left text-sm">
                   <thead>
                     <tr className="border-b border-slate-100">
                       <th className="pb-4 font-semibold text-slate-600">OP</th>
@@ -2354,7 +2394,7 @@ function ReportsView() {
 
             <Card title="Ordens Ativas">
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
+                <table className="w-full min-w-[460px] text-left text-sm">
                   <thead>
                     <tr className="border-b border-slate-100">
                       <th className="pb-4 font-semibold text-slate-600">OP</th>
@@ -2367,7 +2407,7 @@ function ReportsView() {
                     {activeOrders.map(order => (
                       <tr key={order.id} className="hover:bg-slate-50 transition-colors">
                         <td className="py-3 font-bold text-slate-800">#{order.code || order.id}</td>
-                        <td className="py-3 text-slate-600 truncate max-w-[120px]">{order.product_name}</td>
+                        <td className="py-3 text-slate-600 truncate max-w-[160px]" title={order.product_name || undefined}>{order.product_name || '-'}</td>
                         <td className="py-3">
                           <Badge variant={isInProductionStatus(order.status) ? 'info' : 'default'}>{order.status}</Badge>
                         </td>
@@ -2409,22 +2449,22 @@ function ReportsView() {
           <div className="mt-4">
             <Card>
             <div className="mb-6 space-y-4 print:hidden">
-              <div className="flex flex-wrap gap-4 items-end">
-                <div className="flex-1 min-w-[150px]">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="min-w-0">
                   <label className="block text-xs font-semibold text-slate-500 mb-1 ml-1">Filtrar por OP</label>
                   <select value={filterOp} onChange={e => setFilterOp(e.target.value)} className="w-full px-4 py-3 rounded-xl border outline-none">
                     <option value="">Todas as OPs</option>
                     {opOptions.map(op => <option key={op} value={op}>#{op}</option>)}
                   </select>
                 </div>
-                <div className="flex-1 min-w-[150px]">
+                <div className="min-w-0">
                   <label className="block text-xs font-semibold text-slate-500 mb-1 ml-1">Filtrar por Produtor</label>
                   <select value={filterOperator} onChange={e => setFilterOperator(e.target.value)} className="w-full px-4 py-3 rounded-xl border outline-none">
                     <option value="">Todos os produtores</option>
                     {operatorOptions.map(name => <option key={name} value={name}>{name}</option>)}
                   </select>
                 </div>
-                <div className="flex-1 min-w-[150px]">
+                <div className="min-w-0">
                   <label className="block text-xs font-semibold text-slate-500 mb-1 ml-1">Filtrar por Filial</label>
                   <select value={filterFilial} onChange={e => setFilterFilial(e.target.value)} className="w-full px-4 py-3 rounded-xl border outline-none">
                     <option value="">Todas as filiais</option>
@@ -2432,15 +2472,15 @@ function ReportsView() {
                   </select>
                 </div>
               </div>
-              <div className="flex gap-2 border-t border-slate-100 pt-4">
-                <button onClick={exportCSV} className="text-xs bg-emerald-50 text-emerald-600 px-3 py-1.5 rounded font-bold hover:bg-emerald-100">💾 Salvar Tabela</button>
-                <button onClick={exportWord} className="text-xs bg-blue-50 text-blue-600 px-3 py-1.5 rounded font-bold hover:bg-blue-100">📝 Word</button>
-                <button onClick={exportPDF} className="text-xs bg-rose-50 text-rose-600 px-3 py-1.5 rounded font-bold hover:bg-rose-100">📄 Imprimir PDF</button>
+              <div className="flex flex-wrap gap-2 border-t border-slate-100 pt-4">
+                <button onClick={exportCSV} className="btn-secondary btn-sm">Salvar Tabela (CSV)</button>
+                <button onClick={exportWord} className="btn-secondary btn-sm">Word</button>
+                <button onClick={exportPDF} className="btn-secondary btn-sm">Imprimir PDF</button>
               </div>
             </div>
             
             <div className="overflow-x-auto" id="historico-table-container">
-              <table className="w-full text-left text-sm" style={{ borderCollapse: 'collapse', width: '100%' }}>
+              <table className="w-full min-w-[640px] text-left text-sm" style={{ borderCollapse: 'collapse', width: '100%' }}>
                 <thead>
                   <tr className="border-b border-slate-100" style={{ borderBottom: '1px solid #ccc' }}>
                     <th className="pb-4 font-semibold text-slate-600" style={{ padding: '8px', textAlign: 'left' }}>Data</th>
@@ -2454,13 +2494,13 @@ function ReportsView() {
                 <tbody className="divide-y divide-slate-50">
                   {filteredLogs.map(log => (
                     <tr key={log.id} className="hover:bg-slate-50 transition-colors" style={{ borderBottom: '1px solid #eee' }}>
-                      <td className="py-3 text-slate-600" style={{ padding: '8px' }}>
+                      <td className="py-3 text-slate-600 whitespace-nowrap" style={{ padding: '8px' }}>
                         {log.start_time ? new Date(log.start_time).toLocaleDateString() : '-'}
                       </td>
-                      <td className="py-3 font-bold text-slate-800" style={{ padding: '8px' }}>#{log.order_code || log.order_id}</td>
-                      <td className="py-3 text-slate-600" style={{ padding: '8px' }}>{log.filial || '-'}</td>
-                      <td className="py-3 text-slate-600" style={{ padding: '8px' }}>{log.operator_name}</td>
-                      <td className="py-3 text-slate-600" style={{ padding: '8px' }}>{log.operation_name}</td>
+                      <td className="py-3 font-bold text-slate-800 whitespace-nowrap" style={{ padding: '8px' }}>#{log.order_code || log.order_id}</td>
+                      <td className="py-3 text-slate-600 whitespace-nowrap" style={{ padding: '8px' }}>{log.filial || '-'}</td>
+                      <td className="py-3 text-slate-600 whitespace-nowrap" style={{ padding: '8px' }}>{log.operator_name}</td>
+                      <td className="py-3 text-slate-600 whitespace-nowrap" style={{ padding: '8px' }}>{log.operation_name}</td>
                       <td className="py-3 text-right" style={{ padding: '8px', textAlign: 'right' }}>
                         <span className="print:hidden"><Badge variant={getStatusVariant(log.status)}>{log.status}</Badge></span>
                         <span className="hidden print:inline">{log.status}</span>
@@ -2485,7 +2525,17 @@ function ReportsView() {
   return (
     <div className="space-y-8 pb-12 print:bg-white print:m-0 print:p-0">
       <div className="flex justify-between items-center print:hidden">
-        <h2 className="text-3xl font-bold text-slate-800">Relatórios e Indicadores</h2>
+        <h2 className="text-2xl sm:text-3xl font-bold text-slate-800">Relatórios e Indicadores</h2>
+        <div className="flex items-center gap-3">
+          {lastUpdated && (
+            <span className="text-xs text-slate-400 hidden sm:inline">
+              Atualizado às {lastUpdated.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+            </span>
+          )}
+          <button onClick={refreshReports} disabled={refreshing} className="btn-secondary btn-sm">
+            {refreshing ? 'Atualizando…' : 'Atualizar'}
+          </button>
+        </div>
       </div>
       
       {sectionOrder.map((sectionId, index) => renderSection(sectionId, index))}
