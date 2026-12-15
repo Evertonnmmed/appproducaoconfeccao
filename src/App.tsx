@@ -24,6 +24,7 @@ import {
   Download,
   Crown,
   MapPin,
+  GripVertical,
   User as UserIcon
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
@@ -1758,14 +1759,90 @@ function ProductionView({ onUpdate, focusOrderId, onFocusHandled }: {
   // Colunas do quadro: status novos e legados agrupados nas três fases
   // (planejado / em produção / finalizado), sem esconder nenhuma OP.
   // Canceladas ganham coluna própria só quando existem.
-  const columns: { title: string, statuses: string[] }[] = [
-    { title: 'Planejado', statuses: ['Rascunho', 'Aberta', 'Planejado'] },
-    { title: 'Em Produção', statuses: ['Em Corte', 'Em Costura', 'Acabamento', 'Em Produção'] },
-    { title: 'Finalizado', statuses: ['Finalizada', 'Finalizado'] },
+  // dropStatus: status gravado ao soltar um card arrastado na coluna.
+  const columns: { title: string, statuses: string[], dropStatus: string }[] = [
+    { title: 'Planejado', statuses: ['Rascunho', 'Aberta', 'Planejado'], dropStatus: 'Aberta' },
+    { title: 'Em Produção', statuses: ['Em Corte', 'Em Costura', 'Acabamento', 'Em Produção'], dropStatus: 'Em Costura' },
+    { title: 'Finalizado', statuses: ['Finalizada', 'Finalizado'], dropStatus: 'Finalizada' },
   ];
   if (orders.some(o => o.status === 'Cancelada')) {
-    columns.push({ title: 'Cancelada', statuses: ['Cancelada'] });
+    columns.push({ title: 'Cancelada', statuses: ['Cancelada'], dropStatus: 'Cancelada' });
   }
+
+  // --- Arrastar card entre colunas (mouse e toque, pointer events) ---
+  // O arrasto começa só pela alça (grip) no topo do card: botões,
+  // apontamentos e a rolagem da página seguem funcionando normalmente.
+  const [drag, setDrag] = useState<{
+    orderId: number, active: boolean,
+    startX: number, startY: number, x: number, y: number,
+    offsetX: number, offsetY: number, width: number,
+  } | null>(null);
+  const [dragOverColumn, setDragOverColumn] = useState<string | null>(null);
+
+  const moveOrderToColumn = async (order: ProductionOrder, column: { title: string, statuses: string[], dropStatus: string }) => {
+    // Já está nesta fase: nada a fazer.
+    if (column.statuses.includes(order.status)) return;
+    const previousStatus = order.status;
+    // Atualização otimista: o card muda de coluna na hora.
+    setOrders(prev => prev.map(o => o.id === order.id ? { ...o, status: column.dropStatus } : o));
+    try {
+      const res = await apiFetch(`/api/orders/${order.id}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: column.dropStatus })
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      onUpdate();
+    } catch {
+      // Reverte e ressincroniza com o servidor.
+      setOrders(prev => prev.map(o => o.id === order.id ? { ...o, status: previousStatus } : o));
+      fetchOrders();
+      alert('Não foi possível mudar a OP de fase. Tente novamente.');
+    }
+  };
+
+  const handleDragStart = (e: React.PointerEvent, order: ProductionOrder) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const card = (e.currentTarget as HTMLElement).closest('[data-order-card]') as HTMLElement | null;
+    const rect = card?.getBoundingClientRect();
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    setDrag({
+      orderId: order.id,
+      active: false,
+      startX: e.clientX,
+      startY: e.clientY,
+      x: e.clientX,
+      y: e.clientY,
+      offsetX: rect ? e.clientX - rect.left : 24,
+      offsetY: rect ? e.clientY - rect.top : 24,
+      width: rect?.width ?? 300,
+    });
+  };
+
+  const handleDragMove = (e: React.PointerEvent) => {
+    if (!drag) return;
+    const active = drag.active || Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) > 6;
+    setDrag({ ...drag, active, x: e.clientX, y: e.clientY });
+    if (!active) return;
+    // Rolagem automática perto das bordas (colunas empilhadas no celular).
+    if (e.clientY < 90) window.scrollBy(0, -14);
+    else if (e.clientY > window.innerHeight - 90) window.scrollBy(0, 14);
+    const columnEl = document.elementFromPoint(e.clientX, e.clientY)
+      ?.closest('[data-drop-column]') as HTMLElement | null;
+    setDragOverColumn(columnEl?.dataset.dropColumn ?? null);
+  };
+
+  const handleDragEnd = (cancelled: boolean) => {
+    if (drag?.active && !cancelled && dragOverColumn) {
+      const order = orders.find(o => o.id === drag.orderId);
+      const column = columns.find(c => c.title === dragOverColumn);
+      if (order && column) moveOrderToColumn(order, column);
+    }
+    setDrag(null);
+    setDragOverColumn(null);
+  };
+
+  const draggedOrder = drag?.active ? orders.find(o => o.id === drag.orderId) : undefined;
 
   return (
     <div className="space-y-6">
@@ -1792,24 +1869,61 @@ function ProductionView({ onUpdate, focusOrderId, onFocusHandled }: {
         ))}
       </div>
 
+      <p className="text-xs text-slate-400 -mt-2">Arraste um card pela alça <GripVertical size={12} className="inline -mt-0.5" /> para mudar a OP de fase.</p>
+
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {columns.map(column => (
-          <div key={column.title} className="space-y-4">
+        {columns.map(column => {
+          const columnOrders = orders.filter(o => column.statuses.includes(o.status));
+          const isDropTarget = drag?.active && dragOverColumn === column.title
+            && draggedOrder && !column.statuses.includes(draggedOrder.status);
+          return (
+          <div
+            key={column.title}
+            data-drop-column={column.title}
+            className={`space-y-4 rounded-2xl p-2 -m-2 transition-colors duration-150 ${
+              isDropTarget ? 'bg-indigo-50 ring-2 ring-indigo-400 ring-dashed' : ''
+            }`}
+          >
             <h3 className="text-sm font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2">
-              {column.title} <Badge variant="info">{orders.filter(o => column.statuses.includes(o.status)).length}</Badge>
+              {column.title} <Badge variant="info">{columnOrders.length}</Badge>
             </h3>
-            <div className="space-y-4">
-              {orders.filter(o => column.statuses.includes(o.status)).map(order => {
+            <div className="space-y-4 min-h-[120px]">
+              {columnOrders.length === 0 && (
+                <div className={`rounded-2xl border-2 border-dashed py-8 text-center text-xs italic ${
+                  isDropTarget ? 'border-indigo-400 text-indigo-500' : 'border-slate-200 text-slate-400'
+                }`}>
+                  {isDropTarget ? 'Solte para mover para cá' : 'Nenhuma OP nesta fase'}
+                </div>
+              )}
+              {columnOrders.map(order => {
                 const orderLogs = logs
                   .filter(l => l.order_id === order.id)
                   .slice()
                   .sort((a, b) => b.id - a.id);
                 const productSku = order.details?.sku || order.product_code;
                 return (
-                <div key={order.id}>
+                <div
+                  key={order.id}
+                  data-order-card={order.id}
+                  className={drag?.active && drag.orderId === order.id ? 'opacity-40' : ''}
+                >
                   <Card>
                     <div className="flex justify-between items-start mb-2">
-                      <h4 className="font-bold text-slate-800">OP #{order.code || order.id}</h4>
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span
+                          role="button"
+                          aria-label={`Arrastar OP ${order.code || order.id} para outra fase`}
+                          title="Arraste para mudar de fase"
+                          onPointerDown={e => handleDragStart(e, order)}
+                          onPointerMove={handleDragMove}
+                          onPointerUp={() => handleDragEnd(false)}
+                          onPointerCancel={() => handleDragEnd(true)}
+                          className="p-1 -ml-1 text-slate-300 hover:text-indigo-500 cursor-grab active:cursor-grabbing touch-none select-none shrink-0"
+                        >
+                          <GripVertical size={16} />
+                        </span>
+                        <h4 className="font-bold text-slate-800">OP #{order.code || order.id}</h4>
+                      </div>
                       <div className="flex gap-1">
                         <button
                           onClick={() => { setEditingOrder(order); setIsModalOpen(true); }}
@@ -1982,8 +2096,34 @@ function ProductionView({ onUpdate, focusOrderId, onFocusHandled }: {
               })}
             </div>
           </div>
-        ))}
+          );
+        })}
       </div>
+
+      {/* Card fantasma que segue o dedo/mouse durante o arrasto */}
+      {drag?.active && draggedOrder && (
+        <div
+          className="fixed z-50 pointer-events-none bg-white rounded-2xl p-4 shadow-2xl shadow-slate-400/40 border-2 border-indigo-400 rotate-1 opacity-95"
+          style={{
+            left: drag.x - drag.offsetX,
+            top: drag.y - drag.offsetY,
+            width: drag.width,
+          }}
+        >
+          <h4 className="font-bold text-slate-800 flex items-center gap-1.5">
+            <GripVertical size={16} className="text-indigo-500" />
+            OP #{draggedOrder.code || draggedOrder.id}
+          </h4>
+          <p className="text-sm font-medium text-indigo-600 mt-1">
+            {draggedOrder.product_name || draggedOrder.details?.product_description || 'Sem produto vinculado'}
+          </p>
+          <p className="text-xs text-slate-500 mt-1">
+            {draggedOrder.quantity} peças • {draggedOrder.status}
+            {dragOverColumn && !columns.find(c => c.title === dragOverColumn)?.statuses.includes(draggedOrder.status)
+              ? ` → ${dragOverColumn}` : ''}
+          </p>
+        </div>
+      )}
 
       {isModalOpen && (
         <Modal
