@@ -1934,6 +1934,8 @@ function ReportsView() {
 
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
 
   // Recarrega os dados do relatório ao abrir a aba, focar a janela ou
   // pelo botão Atualizar — sem isso o relatório parecia "não atualizar".
@@ -1941,8 +1943,14 @@ function ReportsView() {
     setRefreshing(true);
     try {
       const ordersRes = await apiFetch('/api/orders');
-      if (ordersRes.ok) setOrders(await ordersRes.json());
+      if (!ordersRes.ok) throw new Error(`HTTP ${ordersRes.status}`);
+      const data = await ordersRes.json();
+      setOrders(Array.isArray(data) ? data : []);
+      setLoadError(null);
+      setLoaded(true);
       setLastUpdated(new Date());
+    } catch {
+      setLoadError('Não foi possível carregar as ordens do relatório. Verifique a conexão e toque em Atualizar.');
     } finally {
       setRefreshing(false);
     }
@@ -1970,8 +1978,52 @@ function ReportsView() {
     }
   };
 
+  const escapeHtml = (v: unknown) => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
+
+  // Gera o relatório como documento próprio (abre em nova aba já chamando a
+  // impressão/salvar PDF). window.print() na tela do app não funciona no
+  // app instalado (PWA) de vários celulares — era o "não gera relatório".
   const exportPDF = () => {
-    window.print();
+    const rows = (list: ProductionOrder[]) => list.map(o =>
+      `<tr><td>#${escapeHtml(o.code || o.id)}</td><td>${escapeHtml(o.filial || '-')}</td><td>${escapeHtml(o.product_name || '-')}</td><td>${escapeHtml(o.status)}</td><td style="text-align:right">${o.quantity}</td></tr>`
+    ).join('') || '<tr><td colspan="5" style="text-align:center;color:#888">Nenhuma ordem</td></tr>';
+    const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<title>Relatório de Produção</title>
+<style>body{font-family:-apple-system,'Segoe UI',Roboto,sans-serif;color:#1d1d1f;margin:32px}h1{font-size:22px;margin:0 0 4px}h2{font-size:16px;margin:28px 0 8px}p{color:#6e6e73;margin:0 0 16px}.kpis{display:flex;gap:16px;flex-wrap:wrap}.kpi{border:1px solid #e3e3e8;border-radius:16px;padding:16px 20px;min-width:150px}.kpi b{font-size:26px;display:block}.kpi span{color:#6e6e73;font-size:12px;text-transform:uppercase;letter-spacing:.04em}table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:8px 6px;border-bottom:1px solid #eee;text-align:left}th{color:#515154}tfoot td{font-weight:700}@media print{body{margin:12mm}}</style></head>
+<body><h1>Relatório de Produção</h1><p>Gerado em ${new Date().toLocaleString('pt-BR')}</p>
+<div class="kpis">
+<div class="kpi"><span>Peças Finalizadas</span><b>${totalFinishedPieces}</b></div>
+<div class="kpi"><span>Em Produção (Peças)</span><b>${totalInProductionPieces}</b></div>
+<div class="kpi"><span>Planejado (Peças)</span><b>${totalPlannedPieces}</b></div>
+</div>
+<h2>Peças Produzidas (Finalizadas)</h2>
+<table><thead><tr><th>OP</th><th>Filial</th><th>Produto</th><th>Status</th><th style="text-align:right">Qtd</th></tr></thead>
+<tbody>${rows(finishedOrders)}</tbody>
+<tfoot><tr><td colspan="4" style="text-align:right">TOTAL FINALIZADO</td><td style="text-align:right">${totalFinishedPieces}</td></tr></tfoot></table>
+<h2>Ordens Ativas</h2>
+<table><thead><tr><th>OP</th><th>Filial</th><th>Produto</th><th>Status</th><th style="text-align:right">Qtd</th></tr></thead>
+<tbody>${rows(activeOrders)}</tbody>
+<tfoot><tr><td colspan="4" style="text-align:right">TOTAL EM ABERTO</td><td style="text-align:right">${activeOrders.reduce((a, o) => a + o.quantity, 0)}</td></tr></tfoot></table>
+<script>window.onload=()=>setTimeout(()=>window.print(),300)</` + `script></body></html>`;
+    const url = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
+    const win = window.open(url, '_blank');
+    if (!win) {
+      const a = document.createElement('a');
+      a.href = url; a.download = 'relatorio-producao.html'; a.click();
+    }
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  };
+
+  const exportCSV = () => {
+    const cell = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const lines = [
+      ['OP', 'Filial', 'Produto', 'Status', 'Quantidade'].join(';'),
+      ...orders.map(o => [o.code || o.id, o.filial || '', o.product_name || '', o.status, o.quantity].map(cell).join(';')),
+    ];
+    const url = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = 'relatorio-producao.csv'; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
   };
 
   const activeOrders = orders.filter(o => !isFinishedStatus(o.status) && o.status !== 'Cancelada');
@@ -2143,13 +2195,22 @@ function ReportsView() {
               Atualizado às {lastUpdated.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
             </span>
           )}
-          <button onClick={exportPDF} className="btn-secondary btn-sm">Imprimir PDF</button>
+          <button onClick={exportCSV} className="btn-secondary btn-sm">Baixar CSV</button>
+          <button onClick={exportPDF} className="btn-primary btn-sm">Gerar Relatório (PDF)</button>
           <button onClick={refreshReports} disabled={refreshing} className="btn-secondary btn-sm">
             {refreshing ? 'Atualizando…' : 'Atualizar'}
           </button>
         </div>
       </div>
       
+      {loadError && (
+        <div className="rounded-2xl bg-rose-50 text-rose-700 px-4 py-3 text-sm print:hidden">{loadError}</div>
+      )}
+      {loaded && !loadError && orders.length === 0 && (
+        <div className="rounded-2xl bg-black/[0.04] text-slate-600 px-4 py-3 text-sm print:hidden">
+          Nenhuma ordem de produção cadastrada ainda — cadastre uma OP em Produção para o relatório ter dados.
+        </div>
+      )}
       {sectionOrder.map((sectionId, index) => renderSection(sectionId, index))}
     </div>
   );

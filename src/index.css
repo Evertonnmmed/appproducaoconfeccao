@@ -220,3 +220,12 @@
   main { margin-left: 0 !important; }
   body { background: #fff !important; }
 }
+
+/* Impressão do relatório: conteúdo inteiro, sem corte por overflow/transform */
+@media print {
+  @page { margin: 12mm; }
+  html, body { height: auto !important; overflow: visible !important; }
+  main, main > div, main .overflow-x-auto { overflow: visible !important; max-width: none !important; }
+  main table { min-width: 0 !important; width: 100% !important; }
+  * { transform: none !important; animation: none !important; transition: none !important; }
+}
