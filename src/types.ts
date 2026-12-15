@@ -57,6 +57,44 @@ export interface TeamMember {
   avatar?: string;
 }
 
+// Linha de grade (tamanho ou cor/estampa) e de aviamento da OP.
+export interface OrderGradeRow {
+  label: string;
+  quantity: number;
+}
+
+export interface OrderFabric {
+  code?: string;
+  color?: string;
+  lot?: string;
+  consumption?: string;
+}
+
+// Campos ampliados da OP, gravados na coluna details (jsonb, migration 004).
+// Todos opcionais: OPs antigas têm details vazio e abrem normalmente.
+export interface OrderDetails {
+  production_type?: string;
+  responsible?: string;
+  sku?: string;
+  product_description?: string;
+  collection?: string;
+  size_grade?: OrderGradeRow[];
+  color_grade?: OrderGradeRow[];
+  tech_sheet?: string;
+  main_fabric?: OrderFabric;
+  secondary_fabric?: OrderFabric;
+  trims?: OrderGradeRow[];
+  supplies_status?: string;
+  steps?: string[];
+  workshop?: string;
+  estimated_cost?: number | null;
+  actual_cost?: number | null;
+  produced_quantity?: number | null;
+  approved_quantity?: number | null;
+  waste_quantity?: number | null;
+  notes?: string;
+}
+
 export interface ProductionOrder {
   id: number;
   code: string;
@@ -65,11 +103,15 @@ export interface ProductionOrder {
   quantity: number;
   entry_date: string;
   delivery_date: string;
-  priority: 'Baixa' | 'Média' | 'Alta';
-  status: 'Planejado' | 'Em Produção' | 'Finalizado';
+  // Novas: Normal/Urgente/Reposição. Legadas: Baixa/Média/Alta.
+  priority: string;
+  // Novos: Rascunho/Aberta/Em Corte/Em Costura/Acabamento/Finalizada/Cancelada.
+  // Legados: Planejado/Em Produção/Finalizado.
+  status: string;
   filial?: string;
   branch_id?: number | null;
   branch_name?: string;
+  details?: OrderDetails | null;
 }
 
 export interface ProductionLog {

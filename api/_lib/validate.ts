@@ -3,7 +3,7 @@ import { HttpError } from './http.js';
 // Validação de entrada por whitelist: somente os campos declarados são
 // aceitos, com tipo e tamanho verificados. Nada do body cru vai para o banco.
 
-export type FieldType = 'string' | 'number' | 'integer' | 'date' | 'datetime' | 'image';
+export type FieldType = 'string' | 'number' | 'integer' | 'date' | 'datetime' | 'image' | 'json';
 
 export interface FieldSpec {
   type: FieldType;
@@ -18,6 +18,7 @@ export interface FieldSpec {
 export type FieldSpecs = Record<string, FieldSpec>;
 
 const MAX_IMAGE_LENGTH = 3_000_000; // ~2,2 MB de imagem em base64
+const MAX_JSON_LENGTH = 65_536; // 64 KB de JSON serializado (ex.: details da OP)
 const DATE_RE = /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/;
 
 function validateValue(field: string, spec: FieldSpec, value: unknown): unknown {
@@ -71,6 +72,23 @@ function validateValue(field: string, spec: FieldSpec, value: unknown): unknown 
         throw new HttpError(400, `Campo ${field} deve ser uma data válida.`);
       }
       return value;
+    }
+    case 'json': {
+      // Objeto JSON simples (sem array na raiz), com tamanho limitado.
+      if (typeof value !== 'object' || Array.isArray(value)) {
+        throw new HttpError(400, `Campo ${field} deve ser um objeto.`);
+      }
+      let serialized: string;
+      try {
+        serialized = JSON.stringify(value);
+      } catch {
+        throw new HttpError(400, `Campo ${field} deve ser um objeto válido.`);
+      }
+      const max = spec.maxLength ?? MAX_JSON_LENGTH;
+      if (serialized.length > max) {
+        throw new HttpError(400, `Campo ${field} excede o tamanho máximo (${max} caracteres).`);
+      }
+      return JSON.parse(serialized) as Record<string, unknown>;
     }
     default:
       throw new HttpError(400, `Campo ${field} inválido.`);

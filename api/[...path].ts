@@ -48,13 +48,14 @@ const dashboardHandler: ApiHandler = withErrorHandling(async (req, res) => {
       .from('production_orders')
       .select('id', { count: 'exact', head: true })
       .eq('user_id', user.id)
-      .neq('status', 'Finalizado'),
+      // Ativas: tudo que não finalizou (status novo ou legado) nem cancelou.
+      .not('status', 'in', '("Finalizado","Finalizada","Cancelada")'),
     supabase.from('supplies').select('quantity, min_stock').eq('user_id', user.id),
     supabase
       .from('production_orders')
       .select('quantity')
       .eq('user_id', user.id)
-      .eq('status', 'Finalizado'),
+      .in('status', ['Finalizado', 'Finalizada']),
   ]);
 
   if (active.error || supplies.error || finished.error) {

@@ -3,9 +3,23 @@ import type { CollectionConfig } from './crud.js';
 // Definição dos recursos da API: tabela + campos permitidos (whitelist).
 // Espelha as colunas do antigo server.ts (SQLite), agora no Postgres.
 
-export const ORDER_STATUSES = ['Planejado', 'Em Produção', 'Finalizado'];
+// Status novos do cadastro ampliado da OP + legados ('Planejado',
+// 'Em Produção', 'Finalizado'), que continuam aceitos para OPs antigas.
+export const ORDER_STATUSES = [
+  'Rascunho',
+  'Aberta',
+  'Em Corte',
+  'Em Costura',
+  'Acabamento',
+  'Finalizada',
+  'Cancelada',
+  'Planejado',
+  'Em Produção',
+  'Finalizado',
+];
 export const LOG_STATUSES = ['Aguardando', 'Em Produção', 'Finalizado'];
-export const PRIORITIES = ['Baixa', 'Média', 'Alta'];
+// Prioridades novas + legadas (Baixa/Média/Alta) de OPs antigas.
+export const PRIORITIES = ['Normal', 'Urgente', 'Reposição', 'Baixa', 'Média', 'Alta'];
 
 export const suppliesConfig: CollectionConfig = {
   table: 'supplies',
@@ -83,9 +97,12 @@ export const ordersConfig: CollectionConfig = {
     quantity: { type: 'integer', required: true, min: 1, max: 1_000_000 },
     entry_date: { type: 'date' },
     delivery_date: { type: 'date' },
-    priority: { type: 'string', enum: PRIORITIES, default: 'Média' },
+    priority: { type: 'string', enum: PRIORITIES, default: 'Normal' },
+    status: { type: 'string', enum: ORDER_STATUSES, default: 'Aberta' },
     filial: { type: 'string', maxLength: 100 },
     branch_id: { type: 'integer', min: 1 },
+    // Campos ampliados da OP (migration 004): objeto JSON com limite de 64 KB.
+    details: { type: 'json', default: {} },
   },
   updateFields: {
     code: { type: 'string', maxLength: 100 },
@@ -97,6 +114,7 @@ export const ordersConfig: CollectionConfig = {
     status: { type: 'string', enum: ORDER_STATUSES },
     filial: { type: 'string', maxLength: 100 },
     branch_id: { type: 'integer', min: 1 },
+    details: { type: 'json' },
   },
 };
 

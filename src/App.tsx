@@ -37,9 +37,47 @@ import {
   Operation, 
   TeamMember,
   Branch,
-  ProductionOrder, 
-  ProductionLog 
+  ProductionOrder,
+  OrderDetails,
+  OrderGradeRow,
+  ProductionLog
 } from './types';
+
+// --- Status/prioridade da OP (cadastro ampliado + legados) ---
+// Status novos convivem com os antigos ('Planejado', 'Em Produção',
+// 'Finalizado') para não quebrar OPs já cadastradas, dashboard e relatórios.
+const ORDER_STATUS_OPTIONS = ['Rascunho', 'Aberta', 'Em Corte', 'Em Costura', 'Acabamento', 'Finalizada', 'Cancelada'];
+const ORDER_PRIORITY_OPTIONS = ['Normal', 'Urgente', 'Reposição'];
+const PRODUCTION_TYPE_OPTIONS = ['Coleção nova', 'Reposição de estoque', 'Encomenda/sob medida', 'Piloto'];
+const SUPPLIES_STATUS_OPTIONS = ['Disponível', 'Pendente de compra', 'Em separação'];
+const ORDER_STEP_OPTIONS = ['Enfesto', 'Corte', 'Separação', 'Costura', 'Revisão', 'Passadoria', 'Embalagem'];
+const SIZE_SUGGESTIONS = ['PP', 'P', 'M', 'G', 'GG'];
+
+const isFinishedStatus = (status: string) => status === 'Finalizado' || status === 'Finalizada';
+const isInProductionStatus = (status: string) =>
+  ['Em Produção', 'Em Corte', 'Em Costura', 'Acabamento'].includes(status);
+const orderStatusProgress = (status: string) => {
+  switch (status) {
+    case 'Finalizado':
+    case 'Finalizada': return '100%';
+    case 'Acabamento': return '85%';
+    case 'Em Costura': return '65%';
+    case 'Em Produção': return '65%';
+    case 'Em Corte': return '40%';
+    case 'Aberta': return '15%';
+    default: return '5%';
+  }
+};
+// Próximo status ao avançar pelo botão do card (fluxo novo e legado).
+const NEXT_ORDER_STATUS: Record<string, string> = {
+  'Rascunho': 'Aberta',
+  'Aberta': 'Em Corte',
+  'Em Corte': 'Em Costura',
+  'Em Costura': 'Acabamento',
+  'Acabamento': 'Finalizada',
+  'Planejado': 'Em Produção',
+  'Em Produção': 'Finalizado',
+};
 
 // --- Components ---
 
@@ -929,7 +967,7 @@ function DashboardView({ dashboard, user, onUpdate }: { dashboard: DashboardData
                         </div>
                         <p className="text-sm text-indigo-600 font-medium">{order.product_name}</p>
                       </div>
-                      <Badge variant={order.status === 'Finalizado' ? 'success' : order.status === 'Em Produção' ? 'info' : 'default'}>
+                      <Badge variant={isFinishedStatus(order.status) ? 'success' : isInProductionStatus(order.status) ? 'info' : 'default'}>
                         {order.status}
                       </Badge>
                     </div>
@@ -946,11 +984,11 @@ function DashboardView({ dashboard, user, onUpdate }: { dashboard: DashboardData
                     <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
                       <motion.div 
                         initial={{ width: 0 }}
-                        animate={{ 
-                          width: order.status === 'Finalizado' ? '100%' : order.status === 'Em Produção' ? '65%' : '5%' 
+                        animate={{
+                          width: orderStatusProgress(order.status)
                         }}
                         className={`h-full ${
-                          order.status === 'Finalizado' ? 'bg-emerald-500' : order.status === 'Em Produção' ? 'bg-indigo-500' : 'bg-slate-300'
+                          isFinishedStatus(order.status) ? 'bg-emerald-500' : isInProductionStatus(order.status) ? 'bg-indigo-500' : 'bg-slate-300'
                         }`}
                       />
                     </div>
@@ -1062,7 +1100,7 @@ function DashboardView({ dashboard, user, onUpdate }: { dashboard: DashboardData
       </div>
 
       {isOrderModalOpen && (
-        <Modal title="Editar Ordem de Produção" onClose={() => setIsOrderModalOpen(false)}>
+        <Modal title="Editar Ordem de Produção" wide onClose={() => setIsOrderModalOpen(false)}>
           <OrderForm 
             order={editingOrder} 
             products={products} 
@@ -1576,12 +1614,27 @@ function OrdersView({ onUpdate }: { onUpdate: () => void }) {
 
   const getPriorityColor = (priority: string) => {
     switch (priority) {
+      case 'Urgente':
       case 'Alta': return 'danger'; // Vermelho
+      case 'Reposição':
       case 'Média': return 'warning'; // Amarelo
+      case 'Normal':
       case 'Baixa': return 'success'; // Verde
       default: return 'default';
     }
   };
+
+  // Colunas do quadro: status novos e legados agrupados nas três fases
+  // (planejado / em produção / finalizado), sem esconder nenhuma OP.
+  // Canceladas ganham coluna própria só quando existem.
+  const columns: { title: string, statuses: string[] }[] = [
+    { title: 'Planejado', statuses: ['Rascunho', 'Aberta', 'Planejado'] },
+    { title: 'Em Produção', statuses: ['Em Corte', 'Em Costura', 'Acabamento', 'Em Produção'] },
+    { title: 'Finalizado', statuses: ['Finalizada', 'Finalizado'] },
+  ];
+  if (orders.some(o => o.status === 'Cancelada')) {
+    columns.push({ title: 'Cancelada', statuses: ['Cancelada'] });
+  }
 
   return (
     <div className="space-y-6">
@@ -1596,13 +1649,13 @@ function OrdersView({ onUpdate }: { onUpdate: () => void }) {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {['Planejado', 'Em Produção', 'Finalizado'].map(status => (
-          <div key={status} className="space-y-4">
+        {columns.map(column => (
+          <div key={column.title} className="space-y-4">
             <h3 className="text-sm font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2">
-              {status} <Badge variant="info">{orders.filter(o => o.status === status).length}</Badge>
+              {column.title} <Badge variant="info">{orders.filter(o => column.statuses.includes(o.status)).length}</Badge>
             </h3>
             <div className="space-y-4">
-              {orders.filter(o => o.status === status).map(order => (
+              {orders.filter(o => column.statuses.includes(o.status)).map(order => (
                 <div key={order.id}>
                   <Card>
                     <div className="flex justify-between items-start mb-2">
@@ -1622,7 +1675,13 @@ function OrdersView({ onUpdate }: { onUpdate: () => void }) {
                         </button>
                       </div>
                     </div>
-                    <p className="text-sm font-medium text-indigo-600 mb-3">{order.product_name}</p>
+                    <p className="text-sm font-medium text-indigo-600 mb-1">{order.product_name}</p>
+                    {(order.details?.production_type || order.details?.responsible) && (
+                      <p className="text-xs text-slate-500 mb-3">
+                        {[order.details?.production_type, order.details?.responsible && `Resp.: ${order.details.responsible}`]
+                          .filter(Boolean).join(' • ')}
+                      </p>
+                    )}
                     <div className="grid grid-cols-2 gap-4 text-xs mb-4">
                       <div>
                         <p className="text-slate-400 uppercase font-semibold mb-1">Quantidade</p>
@@ -1633,6 +1692,10 @@ function OrdersView({ onUpdate }: { onUpdate: () => void }) {
                         <Badge variant={getPriorityColor(order.priority)}>{order.priority}</Badge>
                       </div>
                       <div>
+                        <p className="text-slate-400 uppercase font-semibold mb-1">Status</p>
+                        <p className="text-slate-700 font-bold">{order.status}</p>
+                      </div>
+                      <div>
                         <p className="text-slate-400 uppercase font-semibold mb-1">Previsão de Entrega</p>
                         <p className="text-slate-700 font-bold">{new Date(order.delivery_date).toLocaleDateString()}</p>
                       </div>
@@ -1641,22 +1704,22 @@ function OrdersView({ onUpdate }: { onUpdate: () => void }) {
                         <p className="text-slate-700 font-bold">{order.filial || '-'}</p>
                       </div>
                     </div>
-                    {status !== 'Finalizado' && (
-                      <button 
+                    {NEXT_ORDER_STATUS[order.status] && (
+                      <button
                         onClick={async () => {
-                          const nextStatus = status === 'Planejado' ? 'Em Produção' : 'Finalizado';
                           await apiFetch(`/api/orders/${order.id}/status`, {
                             method: 'PATCH',
                             headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ status: nextStatus })
+                            body: JSON.stringify({ status: NEXT_ORDER_STATUS[order.status] })
                           });
                           fetchOrders();
                           onUpdate();
                         }}
                         className="btn-ghost btn-xs w-full py-2"
                       >
-                        {status === 'Planejado' ? <Play size={14} /> : <CheckCircle2 size={14} />}
-                        {status === 'Planejado' ? 'Iniciar Produção' : 'Finalizar OP'}
+                        {NEXT_ORDER_STATUS[order.status] === 'Finalizada' || NEXT_ORDER_STATUS[order.status] === 'Finalizado'
+                          ? <CheckCircle2 size={14} /> : <Play size={14} />}
+                        Avançar para {NEXT_ORDER_STATUS[order.status]}
                       </button>
                     )}
                   </Card>
@@ -1668,8 +1731,9 @@ function OrdersView({ onUpdate }: { onUpdate: () => void }) {
       </div>
 
       {isModalOpen && (
-        <Modal 
-          title={editingOrder ? "Editar Ordem" : "Nova Ordem de Produção"} 
+        <Modal
+          title={editingOrder ? "Editar Ordem" : "Nova Ordem de Produção"}
+          wide
           onClose={() => setIsModalOpen(false)}
         >
           <OrderForm 
@@ -1694,7 +1758,7 @@ function ShopFloorView({ onUpdate }: { onUpdate: () => void }) {
   const [selectedOperator, setSelectedOperator] = useState('');
 
   useEffect(() => {
-    apiFetch('/api/orders').then(res => res.json()).then(data => setOrders(data.filter((o: any) => o.status === 'Em Produção' || o.status === 'Planejado')));
+    apiFetch('/api/orders').then(res => res.json()).then(data => setOrders(data.filter((o: any) => !isFinishedStatus(o.status) && o.status !== 'Cancelada' && o.status !== 'Rascunho')));
     apiFetch('/api/team').then(res => res.json()).then(setTeam);
     apiFetch('/api/operations').then(res => res.json()).then(setOps);
     fetchLogs();
@@ -1970,12 +2034,12 @@ function ReportsView() {
     window.print();
   };
 
-  const activeOrders = orders.filter(o => o.status !== 'Finalizado');
-  const finishedOrders = orders.filter(o => o.status === 'Finalizado');
+  const activeOrders = orders.filter(o => !isFinishedStatus(o.status) && o.status !== 'Cancelada');
+  const finishedOrders = orders.filter(o => isFinishedStatus(o.status));
 
   const totalFinishedPieces = finishedOrders.reduce((acc, o) => acc + o.quantity, 0);
-  const totalInProductionPieces = activeOrders.filter(o => o.status === 'Em Produção').reduce((acc, o) => acc + o.quantity, 0);
-  const totalPlannedPieces = activeOrders.filter(o => o.status === 'Planejado').reduce((acc, o) => acc + o.quantity, 0);
+  const totalInProductionPieces = activeOrders.filter(o => isInProductionStatus(o.status)).reduce((acc, o) => acc + o.quantity, 0);
+  const totalPlannedPieces = activeOrders.filter(o => ['Planejado', 'Rascunho', 'Aberta'].includes(o.status)).reduce((acc, o) => acc + o.quantity, 0);
 
   // Opções dos filtros vêm do que já existe nos apontamentos/ordens,
   // para escolher da lista em vez de digitar de cabeça.
@@ -2124,12 +2188,12 @@ function ReportsView() {
                         <td className="py-3 font-bold text-slate-800">#{order.code || order.id}</td>
                         <td className="py-3 text-slate-600 truncate max-w-[120px]">{order.product_name}</td>
                         <td className="py-3">
-                          <Badge variant={order.status === 'Em Produção' ? 'info' : 'default'}>{order.status}</Badge>
+                          <Badge variant={isInProductionStatus(order.status) ? 'info' : 'default'}>{order.status}</Badge>
                         </td>
                         <td className="py-3 text-right">
                           <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
                             <div 
-                              className={`h-full transition-all duration-500 ${order.status === 'Em Produção' ? 'bg-indigo-500 w-1/2' : 'bg-slate-300 w-0'}`}
+                              className={`h-full transition-all duration-500 ${isInProductionStatus(order.status) ? 'bg-indigo-500' : 'bg-slate-300'}`} style={{ width: orderStatusProgress(order.status) }}
                             />
                           </div>
                         </td>
@@ -2363,7 +2427,7 @@ function SettingsView({ company, user, onUpdate }: { company: CompanyInfo | null
 
 // --- Form Components ---
 
-function Modal({ title, children, onClose }: { title: string, children: React.ReactNode, onClose: () => void }) {
+function Modal({ title, children, onClose, wide = false }: { title: string, children: React.ReactNode, onClose: () => void, wide?: boolean }) {
   return (
     <motion.div
       initial={{ opacity: 0 }}
@@ -2375,13 +2439,13 @@ function Modal({ title, children, onClose }: { title: string, children: React.Re
         initial={{ scale: 0.92, opacity: 0, y: 16 }}
         animate={{ scale: 1, opacity: 1, y: 0 }}
         transition={{ type: 'spring', stiffness: 320, damping: 28 }}
-        className="bg-white rounded-3xl w-full max-w-md overflow-hidden shadow-2xl"
+        className={`bg-white rounded-3xl w-full ${wide ? 'max-w-2xl' : 'max-w-md'} max-h-[92vh] flex flex-col overflow-hidden shadow-2xl`}
       >
-        <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-center">
+        <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-center shrink-0">
           <h3 className="text-lg font-bold text-slate-800">{title}</h3>
           <button onClick={onClose} aria-label="Fechar" className="btn-icon hover:bg-slate-100"><X size={20} /></button>
         </div>
-        <div className="p-6">
+        <div className="p-6 overflow-y-auto">
           {children}
         </div>
       </motion.div>
@@ -2389,14 +2453,15 @@ function Modal({ title, children, onClose }: { title: string, children: React.Re
   );
 }
 
-function Input({ label, value, onChange, type = 'text', required = false }: { label: string, value: any, onChange: (v: any) => void, type?: string, required?: boolean }) {
+function Input({ label, value, onChange, type = 'text', required = false, placeholder }: { label: string, value: any, onChange: (v: any) => void, type?: string, required?: boolean, placeholder?: string }) {
   return (
     <div>
       <label className="block text-xs font-bold text-slate-400 uppercase mb-1">{label}</label>
-      <input 
+      <input
         type={type}
         required={required}
         value={value}
+        placeholder={placeholder}
         onChange={e => onChange(e.target.value)}
         className="w-full px-4 py-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-indigo-500 outline-none transition-all"
       />
@@ -2662,48 +2727,154 @@ function BranchForm({ branch, onSuccess }: { branch: Branch | null, onSuccess: (
   );
 }
 
+const selectClassName = "w-full px-4 py-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-indigo-500 outline-none bg-white";
+const sectionTitleClassName = "text-sm font-bold text-slate-700 uppercase tracking-wider border-b border-slate-100 pb-2 pt-2";
+
+// Linhas editáveis (grade de tamanhos/cores, aviamentos): rótulo + quantidade.
+function GradeRowsEditor({ label, rows, onChange, labelPlaceholder, suggestions }: {
+  label: string,
+  rows: OrderGradeRow[],
+  onChange: (rows: OrderGradeRow[]) => void,
+  labelPlaceholder: string,
+  suggestions?: string[],
+}) {
+  const updateRow = (index: number, patch: Partial<OrderGradeRow>) =>
+    onChange(rows.map((row, i) => (i === index ? { ...row, ...patch } : row)));
+  const listId = suggestions ? `sugestoes-${label.replace(/\W+/g, '-').toLowerCase()}` : undefined;
+  return (
+    <div>
+      <label className="block text-xs font-bold text-slate-400 uppercase mb-1">{label}</label>
+      <div className="space-y-2">
+        {rows.map((row, index) => (
+          <div key={index} className="flex gap-2">
+            <input
+              value={row.label}
+              placeholder={labelPlaceholder}
+              list={listId}
+              onChange={e => updateRow(index, { label: e.target.value })}
+              className="flex-1 min-w-0 px-4 py-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-indigo-500 outline-none"
+            />
+            <input
+              type="number"
+              min={0}
+              value={row.quantity || ''}
+              placeholder="Qtd"
+              onChange={e => updateRow(index, { quantity: Number(e.target.value) || 0 })}
+              className="w-24 px-4 py-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-indigo-500 outline-none"
+            />
+            <button
+              type="button"
+              aria-label="Remover linha"
+              onClick={() => onChange(rows.filter((_, i) => i !== index))}
+              className="p-2 text-slate-400 hover:text-rose-600"
+            >
+              <Trash2 size={16} />
+            </button>
+          </div>
+        ))}
+        {suggestions && (
+          <datalist id={listId}>
+            {suggestions.map(s => <option key={s} value={s} />)}
+          </datalist>
+        )}
+        <button
+          type="button"
+          onClick={() => onChange([...rows, { label: '', quantity: 0 }])}
+          className="btn-ghost btn-xs py-1.5"
+        >
+          <Plus size={14} /> Adicionar linha
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function OrderForm({ order, products, operations, onSuccess }: { order: ProductionOrder | null, products: Product[], operations: Operation[], onSuccess: () => void }) {
-  const [form, setForm] = useState(order || { 
-    code: '',
-    product_id: products[0]?.id || 0, 
-    quantity: 0, 
-    entry_date: new Date().toISOString().split('T')[0], 
-    delivery_date: '', 
-    priority: 'Média',
-    status: 'Planejado',
-    filial: '',
-    branch_id: null as number | null
-  });
+  const [form, setForm] = useState(() => ({
+    code: order?.code || '',
+    product_id: order?.product_id || products[0]?.id || 0,
+    quantity: order?.quantity || 0,
+    entry_date: order?.entry_date ? String(order.entry_date).split('T')[0] : new Date().toISOString().split('T')[0],
+    delivery_date: order?.delivery_date ? String(order.delivery_date).split('T')[0] : '',
+    priority: order?.priority || 'Normal',
+    status: order?.status || 'Aberta',
+    filial: order?.filial || '',
+    branch_id: (order?.branch_id ?? null) as number | null,
+  }));
+  const [details, setDetails] = useState<OrderDetails>(() => order?.details || {});
   const [branches, setBranches] = useState<Branch[]>([]);
   useEffect(() => {
     apiFetch('/api/branches').then(res => res.json()).then(setBranches).catch(() => setBranches([]));
   }, []);
 
+  const setDetail = <K extends keyof OrderDetails>(key: K, value: OrderDetails[K]) =>
+    setDetails(prev => ({ ...prev, [key]: value }));
+
   const handleOpSelect = (opCode: string) => {
     setForm({ ...form, code: opCode });
   };
+
+  const sizeGrade = details.size_grade || [];
+  const colorGrade = details.color_grade || [];
+  const sizeGradeTotal = sizeGrade.reduce((acc, row) => acc + (Number(row.quantity) || 0), 0);
+  const colorGradeTotal = colorGrade.reduce((acc, row) => acc + (Number(row.quantity) || 0), 0);
+
+  // Ao montar a grade, preenche a quantidade total só se ela estiver vazia/zero.
+  const handleSizeGradeChange = (rows: OrderGradeRow[]) => {
+    setDetail('size_grade', rows);
+    const total = rows.reduce((acc, row) => acc + (Number(row.quantity) || 0), 0);
+    if (total > 0 && !form.quantity) setForm(prev => ({ ...prev, quantity: total }));
+  };
+
+  const toggleStep = (step: string) => {
+    const steps = details.steps || [];
+    setDetail('steps', steps.includes(step) ? steps.filter(s => s !== step) : [...steps, step]);
+  };
+
+  const numberOrNull = (v: string) => (v === '' ? null : Number(v));
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const method = order ? 'PUT' : 'POST';
     const url = order ? `/api/orders/${order.id}` : '/api/orders';
+    // Remove linhas vazias das grades/aviamentos antes de salvar.
+    const cleanRows = (rows?: OrderGradeRow[]) =>
+      (rows || []).filter(row => row.label.trim() !== '' || Number(row.quantity) > 0);
+    const payload = {
+      ...form,
+      details: {
+        ...details,
+        size_grade: cleanRows(details.size_grade),
+        color_grade: cleanRows(details.color_grade),
+        trims: cleanRows(details.trims),
+      },
+    };
     await apiFetch(url, {
       method,
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(form)
+      body: JSON.stringify(payload)
     });
     onSuccess();
   };
 
+  // Status/prioridade legados aparecem no select para OPs antigas não perderem o valor.
+  const statusOptions = ORDER_STATUS_OPTIONS.includes(form.status)
+    ? ORDER_STATUS_OPTIONS
+    : [form.status, ...ORDER_STATUS_OPTIONS];
+  const priorityOptions = ORDER_PRIORITY_OPTIONS.includes(form.priority)
+    ? ORDER_PRIORITY_OPTIONS
+    : [form.priority, ...ORDER_PRIORITY_OPTIONS];
+
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
+      <h4 className={sectionTitleClassName}>Identificação</h4>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <Input label="Número da OP (Manual)" value={form.code} onChange={v => setForm({ ...form, code: v })} required />
+        <Input label="Número da OP" value={form.code} placeholder="OP-2026-0142" onChange={v => setForm({ ...form, code: v })} required />
         <div>
           <label className="block text-xs font-bold text-slate-400 uppercase mb-1">Chamar OP Cadastrada</label>
-          <select 
+          <select
             onChange={e => handleOpSelect(e.target.value)}
-            className="w-full px-4 py-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-indigo-500 outline-none"
+            className={selectClassName}
             value={operations.find(op => op.code === form.code)?.code || ''}
           >
             <option value="">Selecionar OP Cadastrada</option>
@@ -2715,22 +2886,40 @@ function OrderForm({ order, products, operations, onSuccess }: { order: Producti
           </select>
         </div>
       </div>
-      <div>
-        <label className="block text-xs font-bold text-slate-400 uppercase mb-1">Produto</label>
-        <select 
-          required
-          value={form.product_id}
-          onChange={e => setForm({ ...form, product_id: Number(e.target.value) })}
-          className="w-full px-4 py-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-indigo-500 outline-none"
-        >
-          <option value="">Selecionar Produto</option>
-          {products.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-        </select>
-      </div>
-      <Input label="Quantidade" type="number" value={form.quantity} onChange={v => setForm({ ...form, quantity: Number(v) })} required />
       <div className="grid grid-cols-2 gap-4">
-        <Input label="Data de Entrada" type="date" value={form.entry_date} onChange={v => setForm({ ...form, entry_date: v })} required />
-        <Input label="Previsão de Entrega" type="date" value={form.delivery_date} onChange={v => setForm({ ...form, delivery_date: v })} required />
+        <Input label="Data de Abertura" type="date" value={form.entry_date} onChange={v => setForm({ ...form, entry_date: v })} required />
+        <Input label="Data de Entrega Prevista" type="date" value={form.delivery_date} onChange={v => setForm({ ...form, delivery_date: v })} required />
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label className="block text-xs font-bold text-slate-400 uppercase mb-1">Status</label>
+          <select value={form.status} onChange={e => setForm({ ...form, status: e.target.value })} className={selectClassName}>
+            {statusOptions.map(status => <option key={status} value={status}>{status}</option>)}
+          </select>
+        </div>
+        <div>
+          <label className="block text-xs font-bold text-slate-400 uppercase mb-1">Prioridade</label>
+          <select value={form.priority} onChange={e => setForm({ ...form, priority: e.target.value })} className={selectClassName}>
+            {priorityOptions.map(priority => <option key={priority} value={priority}>{priority}</option>)}
+          </select>
+        </div>
+        <div>
+          <label className="block text-xs font-bold text-slate-400 uppercase mb-1">Tipo de Produção</label>
+          <select
+            value={details.production_type || ''}
+            onChange={e => setDetail('production_type', e.target.value)}
+            className={selectClassName}
+          >
+            <option value="">Selecionar tipo</option>
+            {PRODUCTION_TYPE_OPTIONS.map(type => <option key={type} value={type}>{type}</option>)}
+          </select>
+        </div>
+        <Input
+          label="Responsável pela OP"
+          value={details.responsible || ''}
+          placeholder="Quem abriu ou acompanha o lote"
+          onChange={v => setDetail('responsible', v)}
+        />
       </div>
       {branches.length > 0 ? (
         <div>
@@ -2742,7 +2931,7 @@ function OrderForm({ order, products, operations, onSuccess }: { order: Producti
               const branch = branches.find(b => b.id === id);
               setForm({ ...form, branch_id: id, filial: branch ? branch.name : '' });
             }}
-            className="w-full px-4 py-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-indigo-500 outline-none"
+            className={selectClassName}
           >
             <option value="">Sem Filial Especificada</option>
             {branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
@@ -2751,17 +2940,127 @@ function OrderForm({ order, products, operations, onSuccess }: { order: Producti
       ) : (
         <Input label="Filial" value={form.filial || ''} onChange={v => setForm({ ...form, filial: v })} />
       )}
+
+      <h4 className={sectionTitleClassName}>Produto e Grade</h4>
       <div>
-        <label className="block text-xs font-bold text-slate-400 uppercase mb-1">Prioridade</label>
-        <select 
-          value={form.priority}
-          onChange={e => setForm({ ...form, priority: e.target.value as any })}
-          className="w-full px-4 py-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-indigo-500 outline-none"
+        <label className="block text-xs font-bold text-slate-400 uppercase mb-1">Produto</label>
+        <select
+          required
+          value={form.product_id}
+          onChange={e => setForm({ ...form, product_id: Number(e.target.value) })}
+          className={selectClassName}
         >
-          <option value="Baixa">Baixa (Verde)</option>
-          <option value="Média">Média (Amarelo)</option>
-          <option value="Alta">Alta (Vermelho)</option>
+          <option value="">Selecionar Produto</option>
+          {products.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <Input label="Referência / SKU" value={details.sku || ''} placeholder="Código base do modelo" onChange={v => setDetail('sku', v)} />
+        <Input label="Descrição do Produto" value={details.product_description || ''} placeholder="Ex.: camiseta gola careca" onChange={v => setDetail('product_description', v)} />
+        <Input label="Coleção / Linha" value={details.collection || ''} placeholder="Verão, inverno, básico, fitness..." onChange={v => setDetail('collection', v)} />
+        <Input label="Ficha Técnica Vinculada" value={details.tech_sheet || ''} placeholder="Código da ficha de modelagem" onChange={v => setDetail('tech_sheet', v)} />
+      </div>
+      <GradeRowsEditor
+        label="Grade de Tamanhos"
+        rows={sizeGrade}
+        onChange={handleSizeGradeChange}
+        labelPlaceholder="Tamanho (PP, P, M, G, GG ou numeração)"
+        suggestions={SIZE_SUGGESTIONS}
+      />
+      <GradeRowsEditor
+        label="Grade de Cores / Estampas"
+        rows={colorGrade}
+        onChange={rows => setDetail('color_grade', rows)}
+        labelPlaceholder="Cor ou estampa"
+      />
+      {(sizeGradeTotal > 0 || colorGradeTotal > 0) && (
+        <p className="text-xs text-slate-500">
+          Soma da grade: {sizeGradeTotal > 0 && <>tamanhos <strong>{sizeGradeTotal}</strong> peças</>}
+          {sizeGradeTotal > 0 && colorGradeTotal > 0 && ' • '}
+          {colorGradeTotal > 0 && <>cores/estampas <strong>{colorGradeTotal}</strong> peças</>}
+        </p>
+      )}
+      <Input label="Quantidade Total" type="number" value={form.quantity} onChange={v => setForm({ ...form, quantity: Number(v) })} required />
+
+      <h4 className={sectionTitleClassName}>Materiais (Tecidos e Aviamentos)</h4>
+      <div>
+        <p className="text-xs font-bold text-slate-400 uppercase mb-2">Tecido Principal</p>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+          <Input label="Código" value={details.main_fabric?.code || ''} onChange={v => setDetail('main_fabric', { ...details.main_fabric, code: v })} />
+          <Input label="Cor" value={details.main_fabric?.color || ''} onChange={v => setDetail('main_fabric', { ...details.main_fabric, color: v })} />
+          <Input label="Rolo / Lote" value={details.main_fabric?.lot || ''} onChange={v => setDetail('main_fabric', { ...details.main_fabric, lot: v })} />
+          <Input label="Consumo Previsto" value={details.main_fabric?.consumption || ''} placeholder="Ex.: 120 m" onChange={v => setDetail('main_fabric', { ...details.main_fabric, consumption: v })} />
+        </div>
+      </div>
+      <div>
+        <p className="text-xs font-bold text-slate-400 uppercase mb-2">Tecido Secundário</p>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+          <Input label="Código" value={details.secondary_fabric?.code || ''} onChange={v => setDetail('secondary_fabric', { ...details.secondary_fabric, code: v })} />
+          <Input label="Cor" value={details.secondary_fabric?.color || ''} onChange={v => setDetail('secondary_fabric', { ...details.secondary_fabric, color: v })} />
+          <Input label="Rolo / Lote" value={details.secondary_fabric?.lot || ''} onChange={v => setDetail('secondary_fabric', { ...details.secondary_fabric, lot: v })} />
+          <Input label="Consumo Previsto" value={details.secondary_fabric?.consumption || ''} placeholder="Ex.: 30 m" onChange={v => setDetail('secondary_fabric', { ...details.secondary_fabric, consumption: v })} />
+        </div>
+      </div>
+      <GradeRowsEditor
+        label="Aviamentos (quantidade prevista)"
+        rows={details.trims || []}
+        onChange={rows => setDetail('trims', rows)}
+        labelPlaceholder="Linha, zíper, botão, etiqueta, elástico, entretela..."
+      />
+      <div>
+        <label className="block text-xs font-bold text-slate-400 uppercase mb-1">Status de Suprimentos</label>
+        <select
+          value={details.supplies_status || ''}
+          onChange={e => setDetail('supplies_status', e.target.value)}
+          className={selectClassName}
+        >
+          <option value="">Selecionar status</option>
+          {SUPPLIES_STATUS_OPTIONS.map(status => <option key={status} value={status}>{status}</option>)}
+        </select>
+      </div>
+
+      <h4 className={sectionTitleClassName}>Etapas, Custos e Execução</h4>
+      <div>
+        <label className="block text-xs font-bold text-slate-400 uppercase mb-2">Roteiro / Etapas</label>
+        <div className="flex flex-wrap gap-2">
+          {ORDER_STEP_OPTIONS.map(step => {
+            const checked = (details.steps || []).includes(step);
+            return (
+              <label
+                key={step}
+                className={`flex items-center gap-2 px-3 py-2 rounded-xl border cursor-pointer text-sm transition-colors ${checked ? 'border-indigo-300 bg-indigo-50 text-indigo-700 font-semibold' : 'border-slate-200 text-slate-600 hover:border-indigo-200'}`}
+              >
+                <input type="checkbox" checked={checked} onChange={() => toggleStep(step)} className="accent-indigo-600" />
+                {step}
+              </label>
+            );
+          })}
+        </div>
+      </div>
+      <Input
+        label="Facção / Setor Interno"
+        value={details.workshop || ''}
+        placeholder="Onde cada etapa será feita / nome da facção ou setor"
+        onChange={v => setDetail('workshop', v)}
+      />
+      <div className="grid grid-cols-2 gap-4">
+        <Input label="Custo Estimado (R$)" type="number" value={details.estimated_cost ?? ''} onChange={v => setDetail('estimated_cost', numberOrNull(v))} />
+        <Input label="Custo Real (R$)" type="number" value={details.actual_cost ?? ''} onChange={v => setDetail('actual_cost', numberOrNull(v))} />
+      </div>
+      <div className="grid grid-cols-3 gap-4">
+        <Input label="Qtd. Produzida" type="number" value={details.produced_quantity ?? ''} onChange={v => setDetail('produced_quantity', numberOrNull(v))} />
+        <Input label="Qtd. Aprovada" type="number" value={details.approved_quantity ?? ''} onChange={v => setDetail('approved_quantity', numberOrNull(v))} />
+        <Input label="Refugo / 2ª Linha" type="number" value={details.waste_quantity ?? ''} onChange={v => setDetail('waste_quantity', numberOrNull(v))} />
+      </div>
+      <div>
+        <label className="block text-xs font-bold text-slate-400 uppercase mb-1">Observações Gerais</label>
+        <textarea
+          value={details.notes || ''}
+          placeholder="Instruções especiais de lavagem, embalagem ou restrições do lote"
+          onChange={e => setDetail('notes', e.target.value)}
+          rows={3}
+          className="w-full px-4 py-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-indigo-500 outline-none transition-all"
+        />
       </div>
       <button type="submit" className="btn-primary w-full py-3">
         {order ? 'Salvar Alterações' : 'Criar Ordem de Produção'}
