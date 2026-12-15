@@ -33,6 +33,15 @@ export interface Supply {
   initial_quantity: number;
 }
 
+// Resumo de uma OP vinculada ao produto (GET /api/products).
+export interface ProductOrderSummary {
+  id: number;
+  code?: string;
+  status: string;
+  quantity: number;
+  delivery_date?: string;
+}
+
 export interface Product {
   id: number;
   code: string;
@@ -41,6 +50,9 @@ export interface Product {
   unit_cost: number;
   color?: string;
   photo?: string;
+  // OPs vinculadas (só na listagem de produtos).
+  orders_count?: number;
+  orders?: ProductOrderSummary[];
 }
 
 export interface Operation {
@@ -100,6 +112,7 @@ export interface ProductionOrder {
   code: string;
   product_id: number;
   product_name?: string;
+  product_code?: string;
   quantity: number;
   entry_date: string;
   delivery_date: string;

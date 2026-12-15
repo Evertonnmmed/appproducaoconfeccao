@@ -654,6 +654,9 @@ export default function App() {
     () => window.location.hash.includes('type=recovery'),
   );
   const [activeTab, setActiveTab] = useState('dashboard');
+  // OP a abrir (modal de edição) ao chegar na tela de Produção vindo de
+  // outra tela, ex.: clicar numa OP vinculada no card do produto.
+  const [focusOrderId, setFocusOrderId] = useState<number | null>(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [company, setCompany] = useState<CompanyInfo | null>(null);
   const [user, setUser] = useState<UserProfile | null>(null);
@@ -741,12 +744,16 @@ export default function App() {
     switch (activeTab) {
       case 'dashboard': return <DashboardView dashboard={dashboard} user={user} onUpdate={fetchData} />;
       case 'estoque': return <InventoryView onUpdate={fetchData} />;
-      case 'produtos': return <ProductsView onUpdate={fetchData} />;
+      case 'produtos': return <ProductsView onUpdate={fetchData} onOpenOrder={(orderId) => { setFocusOrderId(orderId); setActiveTab('producao'); }} />;
       case 'operacoes': return <OperationsView onUpdate={fetchData} />;
       case 'equipe': return <TeamView onUpdate={fetchData} />;
       case 'filiais': return <BranchesView onUpdate={fetchData} />;
-      case 'ordens': return <OrdersView onUpdate={fetchData} />;
-      case 'fabrica': return <ShopFloorView onUpdate={fetchData} />;
+      // Tela única: ordens de produção + chão de fábrica (apontamentos).
+      // 'ordens'/'fabrica' são aliases antigos da mesma tela.
+      case 'producao':
+      case 'ordens':
+      case 'fabrica':
+        return <ProductionView onUpdate={fetchData} focusOrderId={focusOrderId} onFocusHandled={() => setFocusOrderId(null)} />;
       case 'relatorios': return <ReportsView />;
       case 'configuracoes': return <SettingsView company={company} user={user} onUpdate={fetchData} />;
       default: return <DashboardView dashboard={dashboard} user={user} onUpdate={fetchData} />;
@@ -795,8 +802,7 @@ export default function App() {
           <SidebarItem icon={Settings2} label="Cadastro de OPs" active={activeTab === 'operacoes'} collapsed={!isSidebarOpen} onClick={() => { setActiveTab('operacoes'); if(window.innerWidth < 1024) setIsSidebarOpen(false); }} />
           <SidebarItem icon={Users} label="Equipe" active={activeTab === 'equipe'} collapsed={!isSidebarOpen} onClick={() => { setActiveTab('equipe'); if(window.innerWidth < 1024) setIsSidebarOpen(false); }} />
           <SidebarItem icon={MapPin} label="Filiais" active={activeTab === 'filiais'} collapsed={!isSidebarOpen} onClick={() => { setActiveTab('filiais'); if(window.innerWidth < 1024) setIsSidebarOpen(false); }} />
-          <SidebarItem icon={ClipboardList} label="Ordens de Produção" active={activeTab === 'ordens'} collapsed={!isSidebarOpen} onClick={() => { setActiveTab('ordens'); if(window.innerWidth < 1024) setIsSidebarOpen(false); }} />
-          <SidebarItem icon={Factory} label="Chão de Fábrica" active={activeTab === 'fabrica'} collapsed={!isSidebarOpen} onClick={() => { setActiveTab('fabrica'); if(window.innerWidth < 1024) setIsSidebarOpen(false); }} />
+          <SidebarItem icon={Factory} label="Produção" active={activeTab === 'producao'} collapsed={!isSidebarOpen} onClick={() => { setActiveTab('producao'); if(window.innerWidth < 1024) setIsSidebarOpen(false); }} />
           <SidebarItem icon={History} label="Relatórios" active={activeTab === 'relatorios'} collapsed={!isSidebarOpen} onClick={() => { setActiveTab('relatorios'); if(window.innerWidth < 1024) setIsSidebarOpen(false); }} />
         </nav>
 
@@ -838,7 +844,8 @@ export default function App() {
               {isSidebarOpen ? <X size={20} /> : <Menu size={20} />}
             </button>
             <h2 className="font-bold text-slate-800 lg:hidden truncate max-w-[150px]">
-              {activeTab.charAt(0).toUpperCase() + activeTab.slice(1)}
+              {({ producao: 'Produção', operacoes: 'Cadastro de OPs', relatorios: 'Relatórios', configuracoes: 'Configurações' } as Record<string, string>)[activeTab]
+                || activeTab.charAt(0).toUpperCase() + activeTab.slice(1)}
             </h2>
           </div>
 
@@ -1246,10 +1253,11 @@ function InventoryView({ onUpdate }: { onUpdate: () => void }) {
   );
 }
 
-function ProductsView({ onUpdate }: { onUpdate: () => void }) {
+function ProductsView({ onUpdate, onOpenOrder }: { onUpdate: () => void, onOpenOrder: (orderId: number) => void }) {
   const [products, setProducts] = useState<Product[]>([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [expandedProductId, setExpandedProductId] = useState<number | null>(null);
 
   useEffect(() => { fetchProducts(); }, []);
   const fetchProducts = () => apiFetch('/api/products').then(res => res.json()).then(setProducts);
@@ -1322,6 +1330,48 @@ function ProductsView({ onUpdate }: { onUpdate: () => void }) {
                 <div className="flex justify-between items-center pt-4 border-t border-slate-50">
                   <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Custo Unitário</span>
                   <span className="font-bold text-indigo-600">R$ {product.unit_cost.toFixed(2)}</span>
+                </div>
+
+                {/* OPs vinculadas a este produto */}
+                <div className="pt-3 border-t border-slate-50">
+                  <button
+                    type="button"
+                    onClick={() => setExpandedProductId(expandedProductId === product.id ? null : product.id)}
+                    className="w-full flex items-center justify-between text-sm font-semibold text-slate-600 hover:text-indigo-600 transition-colors"
+                  >
+                    <span className="flex items-center gap-2">
+                      <ClipboardList size={16} />
+                      {product.orders_count ?? product.orders?.length ?? 0} OP{(product.orders_count ?? 0) === 1 ? '' : 's'} vinculada{(product.orders_count ?? 0) === 1 ? '' : 's'}
+                    </span>
+                    <ChevronRight size={16} className={`transition-transform ${expandedProductId === product.id ? 'rotate-90' : ''}`} />
+                  </button>
+                  {expandedProductId === product.id && (
+                    <div className="mt-3 space-y-2">
+                      {(product.orders || []).length === 0 && (
+                        <p className="text-xs text-slate-400 italic">Nenhuma OP vinculada a este produto ainda.</p>
+                      )}
+                      {(product.orders || []).map(order => (
+                        <button
+                          key={order.id}
+                          type="button"
+                          onClick={() => onOpenOrder(order.id)}
+                          title="Abrir esta OP na tela de Produção"
+                          className="w-full text-left px-3 py-2 rounded-xl bg-slate-50 hover:bg-indigo-50 transition-colors"
+                        >
+                          <span className="flex items-center justify-between gap-2">
+                            <span className="text-sm font-bold text-slate-800">OP #{order.code || order.id}</span>
+                            <Badge variant={isFinishedStatus(order.status) ? 'success' : isInProductionStatus(order.status) ? 'info' : 'default'}>
+                              {order.status}
+                            </Badge>
+                          </span>
+                          <span className="block text-xs text-slate-500 mt-0.5">
+                            {order.quantity} peças
+                            {order.delivery_date && <> • entrega {new Date(order.delivery_date).toLocaleDateString()}</>}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
             </Card>
@@ -1589,25 +1639,51 @@ function BranchesView({ onUpdate }: { onUpdate: () => void }) {
   );
 }
 
-function OrdersView({ onUpdate }: { onUpdate: () => void }) {
+// Tela única de Produção: ordens de produção (quadro por fase) + chão de
+// fábrica (apontamentos) dentro de cada OP, sem trocar de tela.
+function ProductionView({ onUpdate, focusOrderId, onFocusHandled }: {
+  onUpdate: () => void,
+  focusOrderId: number | null,
+  onFocusHandled: () => void,
+}) {
   const [orders, setOrders] = useState<ProductionOrder[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [operations, setOperations] = useState<Operation[]>([]);
+  const [team, setTeam] = useState<TeamMember[]>([]);
+  const [logs, setLogs] = useState<ProductionLog[]>([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingOrder, setEditingOrder] = useState<ProductionOrder | null>(null);
-
-  useEffect(() => { 
-    fetchOrders();
-    apiFetch('/api/products').then(res => res.json()).then(setProducts);
-    apiFetch('/api/operations').then(res => res.json()).then(setOperations);
-  }, []);
+  // Apontamento aberto dentro do card da OP (operador escolhido).
+  const [pointingOrderId, setPointingOrderId] = useState<number | null>(null);
+  const [pointingOperatorId, setPointingOperatorId] = useState('');
 
   const fetchOrders = () => apiFetch('/api/orders').then(res => res.json()).then(setOrders);
+  const fetchLogs = () => apiFetch('/api/production-logs').then(res => res.json()).then(setLogs);
+
+  useEffect(() => {
+    fetchOrders();
+    fetchLogs();
+    apiFetch('/api/products').then(res => res.json()).then(setProducts);
+    apiFetch('/api/operations').then(res => res.json()).then(setOperations);
+    apiFetch('/api/team').then(res => res.json()).then(setTeam);
+  }, []);
+
+  // Chegou de outra tela (ex.: OP vinculada no produto): abre a OP.
+  useEffect(() => {
+    if (!focusOrderId || orders.length === 0) return;
+    const order = orders.find(o => o.id === focusOrderId);
+    if (order) {
+      setEditingOrder(order);
+      setIsModalOpen(true);
+    }
+    onFocusHandled();
+  }, [focusOrderId, orders]);
 
   const handleDelete = async (id: number) => {
     if (confirm('Tem certeza que deseja excluir esta ordem?')) {
       await apiFetch(`/api/orders/${id}`, { method: 'DELETE' });
       fetchOrders();
+      fetchLogs();
       onUpdate();
     }
   };
@@ -1624,6 +1700,57 @@ function OrdersView({ onUpdate }: { onUpdate: () => void }) {
     }
   };
 
+  // --- Chão de fábrica (apontamentos), antes em tela separada ---
+  // OPs que aceitam apontamento: as ativas (sem rascunho/finalizada/cancelada).
+  const canPoint = (order: ProductionOrder) =>
+    !isFinishedStatus(order.status) && order.status !== 'Cancelada' && order.status !== 'Rascunho';
+
+  const handleAddToQueue = async (order: ProductionOrder) => {
+    const op = operations.find(o => o.code === order.code);
+    if (!op) {
+      alert('Esta OP não possui uma Operação (Cadastro de OP) vinculada. Verifique o número da OP.');
+      return;
+    }
+    if (!pointingOperatorId) {
+      alert('Selecione o operador para apontar.');
+      return;
+    }
+    await apiFetch('/api/production-logs', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        order_id: order.id,
+        operator_id: pointingOperatorId,
+        operation_id: op.id
+      })
+    });
+    setPointingOrderId(null);
+    setPointingOperatorId('');
+    fetchLogs();
+    onUpdate();
+  };
+
+  const updateLogStatus = async (id: number, status: string) => {
+    await apiFetch(`/api/production-logs/${id}/status`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status })
+    });
+    fetchLogs();
+    onUpdate();
+  };
+
+  const deleteLog = async (id: number) => {
+    if (confirm('Remover este apontamento da fila?')) {
+      await apiFetch(`/api/production-logs/${id}`, { method: 'DELETE' });
+      fetchLogs();
+      onUpdate();
+    }
+  };
+
+  const logBadgeVariant = (status: string) =>
+    status === 'Finalizado' ? 'success' : status === 'Em Produção' ? 'info' : 'default';
+
   // Colunas do quadro: status novos e legados agrupados nas três fases
   // (planejado / em produção / finalizado), sem esconder nenhuma OP.
   // Canceladas ganham coluna própria só quando existem.
@@ -1639,13 +1766,26 @@ function OrdersView({ onUpdate }: { onUpdate: () => void }) {
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <h2 className="text-2xl font-bold text-slate-800">Ordens de Produção</h2>
-        <button 
+        <div>
+          <h2 className="text-2xl font-bold text-slate-800">Produção</h2>
+          <p className="text-slate-500">Ordens de produção e apontamentos do chão de fábrica na mesma tela</p>
+        </div>
+        <button
           onClick={() => { setEditingOrder(null); setIsModalOpen(true); }}
           className="btn-primary w-full sm:w-auto"
         >
           <Plus size={20} /> Nova OP
         </button>
+      </div>
+
+      {/* Resumo dos apontamentos (chão de fábrica) */}
+      <div className="flex flex-wrap gap-2">
+        {['Aguardando', 'Em Produção', 'Finalizado'].map(status => (
+          <span key={status} className="flex items-center gap-2 text-xs font-bold text-slate-500 uppercase tracking-wider">
+            {status === 'Aguardando' ? 'Entrada' : status}
+            <Badge variant={logBadgeVariant(status)}>{logs.filter(l => l.status === status).length}</Badge>
+          </span>
+        ))}
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -1655,19 +1795,25 @@ function OrdersView({ onUpdate }: { onUpdate: () => void }) {
               {column.title} <Badge variant="info">{orders.filter(o => column.statuses.includes(o.status)).length}</Badge>
             </h3>
             <div className="space-y-4">
-              {orders.filter(o => column.statuses.includes(o.status)).map(order => (
+              {orders.filter(o => column.statuses.includes(o.status)).map(order => {
+                const orderLogs = logs
+                  .filter(l => l.order_id === order.id)
+                  .slice()
+                  .sort((a, b) => b.id - a.id);
+                const productSku = order.details?.sku || order.product_code;
+                return (
                 <div key={order.id}>
                   <Card>
                     <div className="flex justify-between items-start mb-2">
                       <h4 className="font-bold text-slate-800">OP #{order.code || order.id}</h4>
                       <div className="flex gap-1">
-                        <button 
+                        <button
                           onClick={() => { setEditingOrder(order); setIsModalOpen(true); }}
                           className="p-1 text-slate-400 hover:text-indigo-600"
                         >
                           <Settings2 size={14} />
                         </button>
-                        <button 
+                        <button
                           onClick={() => handleDelete(order.id)}
                           className="p-1 text-slate-400 hover:text-rose-600"
                         >
@@ -1675,7 +1821,16 @@ function OrdersView({ onUpdate }: { onUpdate: () => void }) {
                         </button>
                       </div>
                     </div>
-                    <p className="text-sm font-medium text-indigo-600 mb-1">{order.product_name}</p>
+                    {/* Produto vinculado à OP */}
+                    <p className="text-sm font-medium text-indigo-600 mb-1 flex items-center gap-2 flex-wrap">
+                      <span className="flex items-center gap-1.5">
+                        <Package size={14} />
+                        {order.product_name || order.details?.product_description || 'Sem produto vinculado'}
+                      </span>
+                      {productSku && (
+                        <span className="text-[10px] font-bold bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded uppercase">{productSku}</span>
+                      )}
+                    </p>
                     {(order.details?.production_type || order.details?.responsible) && (
                       <p className="text-xs text-slate-500 mb-3">
                         {[order.details?.production_type, order.details?.responsible && `Resp.: ${order.details.responsible}`]
@@ -1697,7 +1852,7 @@ function OrdersView({ onUpdate }: { onUpdate: () => void }) {
                       </div>
                       <div>
                         <p className="text-slate-400 uppercase font-semibold mb-1">Previsão de Entrega</p>
-                        <p className="text-slate-700 font-bold">{new Date(order.delivery_date).toLocaleDateString()}</p>
+                        <p className="text-slate-700 font-bold">{order.delivery_date ? new Date(order.delivery_date).toLocaleDateString() : '-'}</p>
                       </div>
                       <div>
                         <p className="text-slate-400 uppercase font-semibold mb-1">Filial</p>
@@ -1722,9 +1877,105 @@ function OrdersView({ onUpdate }: { onUpdate: () => void }) {
                         Avançar para {NEXT_ORDER_STATUS[order.status]}
                       </button>
                     )}
+
+                    {/* Apontamentos do chão de fábrica desta OP */}
+                    <div className="mt-4 pt-4 border-t border-slate-100">
+                      <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2 flex items-center gap-2">
+                        <Factory size={14} /> Apontamentos
+                        <Badge variant="info">{orderLogs.length}</Badge>
+                      </p>
+                      {orderLogs.length === 0 && (
+                        <p className="text-xs text-slate-400 italic mb-2">Nenhum apontamento nesta OP.</p>
+                      )}
+                      <div className="space-y-2">
+                        {orderLogs.map(log => (
+                          <div key={log.id} className="px-3 py-2 rounded-xl bg-slate-50">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-sm font-semibold text-slate-800 leading-tight">{log.operation_name}</span>
+                              <Badge variant={logBadgeVariant(log.status)}>{log.status}</Badge>
+                            </div>
+                            <p className="text-xs text-slate-500 mt-0.5 flex items-center gap-1.5">
+                              <Users size={12} /> {log.operator_name}
+                              {log.status === 'Em Produção' && log.start_time && (
+                                <> • iniciado às {new Date(log.start_time).toLocaleTimeString()}</>
+                              )}
+                              {log.status === 'Finalizado' && log.end_time && (
+                                <> • concluído às {new Date(log.end_time).toLocaleTimeString()}</>
+                              )}
+                            </p>
+                            <div className="grid grid-cols-2 gap-2 mt-2">
+                              {log.status === 'Aguardando' && (
+                                <>
+                                  <button onClick={() => deleteLog(log.id)} className="btn-danger-soft btn-xs py-2">
+                                    <Trash2 size={14} /> Excluir
+                                  </button>
+                                  <button onClick={() => updateLogStatus(log.id, 'Em Produção')} className="btn-primary btn-xs py-2">
+                                    <Play size={14} /> Iniciar
+                                  </button>
+                                </>
+                              )}
+                              {log.status === 'Em Produção' && (
+                                <>
+                                  <button onClick={() => updateLogStatus(log.id, 'Aguardando')} className="btn-secondary btn-xs py-2">
+                                    Reverter
+                                  </button>
+                                  <button onClick={() => updateLogStatus(log.id, 'Finalizado')} className="btn-success btn-xs py-2">
+                                    <CheckCircle2 size={14} /> Finalizar
+                                  </button>
+                                </>
+                              )}
+                              {log.status === 'Finalizado' && (
+                                <button onClick={() => updateLogStatus(log.id, 'Em Produção')} className="btn-secondary btn-xs py-2 col-span-2">
+                                  Reverter para Produção
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+
+                      {canPoint(order) && (
+                        pointingOrderId === order.id ? (
+                          <div className="flex gap-2 mt-3">
+                            <select
+                              required
+                              value={pointingOperatorId}
+                              onChange={e => setPointingOperatorId(e.target.value)}
+                              className="flex-1 min-w-0 px-3 py-2 rounded-lg border border-slate-200 text-sm outline-none focus:ring-2 focus:ring-indigo-500 bg-white"
+                            >
+                              <option value="">Operador</option>
+                              {team.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+                            </select>
+                            <button
+                              type="button"
+                              onClick={() => handleAddToQueue(order)}
+                              className="btn-primary btn-sm"
+                            >
+                              <Plus size={16} /> Adicionar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => { setPointingOrderId(null); setPointingOperatorId(''); }}
+                              className="btn-secondary btn-sm"
+                            >
+                              Cancelar
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => { setPointingOrderId(order.id); setPointingOperatorId(''); }}
+                            className="btn-ghost btn-xs w-full py-2 mt-2"
+                          >
+                            <Plus size={14} /> Apontar produção nesta OP
+                          </button>
+                        )
+                      )}
+                    </div>
                   </Card>
                 </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         ))}
@@ -1736,231 +1987,15 @@ function OrdersView({ onUpdate }: { onUpdate: () => void }) {
           wide
           onClose={() => setIsModalOpen(false)}
         >
-          <OrderForm 
-            order={editingOrder} 
+          <OrderForm
+            order={editingOrder}
             products={products}
             operations={operations}
-            onSuccess={() => { setIsModalOpen(false); fetchOrders(); onUpdate(); }} 
+            onSuccess={() => { setIsModalOpen(false); fetchOrders(); onUpdate(); }}
+            onProductCreated={(product) => setProducts(prev => [...prev, product])}
           />
         </Modal>
       )}
-    </div>
-  );
-}
-
-function ShopFloorView({ onUpdate }: { onUpdate: () => void }) {
-  const [orders, setOrders] = useState<ProductionOrder[]>([]);
-  const [team, setTeam] = useState<TeamMember[]>([]);
-  const [ops, setOps] = useState<Operation[]>([]);
-  const [logs, setLogs] = useState<ProductionLog[]>([]);
-  
-  const [selectedOrder, setSelectedOrder] = useState('');
-  const [selectedOperator, setSelectedOperator] = useState('');
-
-  useEffect(() => {
-    apiFetch('/api/orders').then(res => res.json()).then(data => setOrders(data.filter((o: any) => !isFinishedStatus(o.status) && o.status !== 'Cancelada' && o.status !== 'Rascunho')));
-    apiFetch('/api/team').then(res => res.json()).then(setTeam);
-    apiFetch('/api/operations').then(res => res.json()).then(setOps);
-    fetchLogs();
-  }, []);
-
-  const fetchLogs = () => apiFetch('/api/production-logs').then(res => res.json()).then(setLogs);
-
-  const handleAddToQueue = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const order = orders.find(o => String(o.id) === selectedOrder);
-    const op = ops.find(o => o.code === order?.code);
-
-    if (!op) {
-      alert('Esta OP não possui uma Operação (Cadastro de OP) vinculada. Verifique o número da OP.');
-      return;
-    }
-
-    await apiFetch('/api/production-logs', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        order_id: selectedOrder,
-        operator_id: selectedOperator,
-        operation_id: op.id
-      })
-    });
-    fetchLogs();
-    onUpdate();
-  };
-
-  const updateStatus = async (id: number, status: string) => {
-    await apiFetch(`/api/production-logs/${id}/status`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status })
-    });
-    fetchLogs();
-    onUpdate();
-  };
-
-  const columns = [
-    { id: 'Aguardando', title: 'Entrada', color: 'bg-slate-100 text-slate-600' },
-    { id: 'Em Produção', title: 'Em Produção', color: 'bg-indigo-100 text-indigo-600' },
-    { id: 'Finalizado', title: 'Finalizado', color: 'bg-emerald-100 text-emerald-600' }
-  ];
-
-  return (
-    <div className="space-y-8">
-      <div className="flex flex-col xl:flex-row justify-between items-start xl:items-center gap-6">
-        <div>
-          <h2 className="text-2xl font-bold text-slate-800">Chão de Fábrica</h2>
-          <p className="text-slate-500">Acompanhamento de operações em tempo real</p>
-        </div>
-        <div className="w-full xl:w-auto">
-          <Card>
-            <form onSubmit={handleAddToQueue} className="flex flex-col sm:flex-row items-stretch sm:items-end gap-4">
-              <div className="flex-1">
-                <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Operador</label>
-                <select 
-                  required
-                  value={selectedOperator}
-                  onChange={e => setSelectedOperator(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm outline-none focus:ring-2 focus:ring-indigo-500"
-                >
-                  <option value="">Operador</option>
-                  {team.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
-                </select>
-              </div>
-              <div className="flex-1">
-                <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">OP</label>
-                <select 
-                  required
-                  value={selectedOrder}
-                  onChange={e => setSelectedOrder(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm outline-none focus:ring-2 focus:ring-indigo-500"
-                >
-                  <option value="">OP</option>
-                  {orders.map(o => <option key={o.id} value={o.id}>#{o.code || o.id} - {o.product_name}</option>)}
-                </select>
-              </div>
-              <button 
-                type="submit"
-                className="btn-primary btn-sm"
-              >
-                <Plus size={16} /> Adicionar
-              </button>
-            </form>
-          </Card>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {columns.map(col => (
-          <div key={col.id} className="space-y-4">
-            <div className={`px-4 py-2 rounded-xl font-bold text-xs uppercase tracking-widest flex justify-between items-center ${col.color}`}>
-              {col.title}
-              <span className="bg-white/50 px-2 py-0.5 rounded-full">{logs.filter(l => l.status === col.id).length}</span>
-            </div>
-            
-            <div className="space-y-4 max-h-[calc(100vh-300px)] overflow-y-auto pr-2 custom-scrollbar">
-              {logs.filter(l => l.status === col.id).map(log => (
-                <motion.div 
-                  layout
-                  initial={{ opacity: 0, scale: 0.95 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  key={log.id}
-                >
-                  <Card>
-                    <div className="flex justify-between items-start mb-3">
-                      <div>
-                        <span className="text-[10px] font-bold text-indigo-600 uppercase">OP #{log.order_code || log.order_id}</span>
-                        <h4 className="font-bold text-slate-800 leading-tight">{log.operation_name}</h4>
-                      </div>
-                      <Badge variant={col.id === 'Finalizado' ? 'success' : col.id === 'Em Produção' ? 'info' : 'default'}>
-                        {col.id}
-                      </Badge>
-                    </div>
-                    
-                    <div className="space-y-2 mb-4">
-                      <div className="flex items-center gap-2 text-xs text-slate-500">
-                        <Users size={12} />
-                        <span>{log.operator_name}</span>
-                      </div>
-                      <div className="flex items-center gap-2 text-xs text-slate-500">
-                        <Package size={12} />
-                        <span>{log.product_name}</span>
-                      </div>
-                    </div>
-
-                    {col.id === 'Aguardando' && (
-                      <div className="grid grid-cols-2 gap-2">
-                        <button 
-                          onClick={async () => {
-                            if (confirm('Remover este apontamento da fila?')) {
-                              await apiFetch(`/api/production-logs/${log.id}`, { method: 'DELETE' });
-                              fetchLogs();
-                              onUpdate();
-                            }
-                          }}
-                          className="btn-danger-soft btn-xs py-2"
-                        >
-                          <Trash2 size={14} /> Excluir
-                        </button>
-                        <button 
-                          onClick={() => updateStatus(log.id, 'Em Produção')}
-                          className="btn-primary btn-xs py-2"
-                        >
-                          <Play size={14} /> Iniciar
-                        </button>
-                      </div>
-                    )}
-
-                    {col.id === 'Em Produção' && (
-                      <div className="space-y-2">
-                        <div className="flex justify-between text-[10px] font-bold text-indigo-600 uppercase mb-1">
-                          <span>Iniciado às</span>
-                          <span>{new Date(log.start_time).toLocaleTimeString()}</span>
-                        </div>
-                        <div className="grid grid-cols-2 gap-2">
-                          <button 
-                            onClick={() => updateStatus(log.id, 'Aguardando')}
-                            className="btn-secondary btn-xs py-2"
-                          >
-                            Reverter
-                          </button>
-                          <button 
-                            onClick={() => updateStatus(log.id, 'Finalizado')}
-                            className="btn-success btn-xs py-2"
-                          >
-                            <CheckCircle2 size={14} /> Finalizar
-                          </button>
-                        </div>
-                      </div>
-                    )}
-
-                    {col.id === 'Finalizado' && (
-                      <div className="space-y-3">
-                        <div className="flex justify-between text-[10px] font-bold text-slate-400 uppercase">
-                          <span>Concluído em</span>
-                          <span>{log.end_time ? new Date(log.end_time).toLocaleTimeString() : ''}</span>
-                        </div>
-                        <button 
-                          onClick={() => updateStatus(log.id, 'Em Produção')}
-                          className="btn-secondary btn-xs w-full py-2"
-                        >
-                          Reverter para Produção
-                        </button>
-                      </div>
-                    )}
-                  </Card>
-                </motion.div>
-              ))}
-              
-              {logs.filter(l => l.status === col.id).length === 0 && (
-                <div className="text-center py-12 border-2 border-dashed border-slate-100 rounded-3xl text-slate-300">
-                  <p className="text-sm">Vazio</p>
-                </div>
-              )}
-            </div>
-          </div>
-        ))}
-      </div>
     </div>
   );
 }
@@ -2789,10 +2824,26 @@ function GradeRowsEditor({ label, rows, onChange, labelPlaceholder, suggestions 
   );
 }
 
-function OrderForm({ order, products, operations, onSuccess }: { order: ProductionOrder | null, products: Product[], operations: Operation[], onSuccess: () => void }) {
+// Valores que o produto vinculado preenche automaticamente na OP.
+// O produto não tem campo de coleção/linha, então collection não é
+// preenchida a partir dele (fica manual, como antes).
+const productAutoFill = (product?: Product | null) => ({
+  sku: product?.code || '',
+  product_description: product?.description || product?.name || '',
+});
+
+function OrderForm({ order, products: initialProducts, operations, onSuccess, onProductCreated }: {
+  order: ProductionOrder | null,
+  products: Product[],
+  operations: Operation[],
+  onSuccess: () => void,
+  onProductCreated?: (product: Product) => void,
+}) {
+  // Lista local: produto criado aqui dentro entra na hora no seletor.
+  const [products, setProducts] = useState<Product[]>(initialProducts);
   const [form, setForm] = useState(() => ({
     code: order?.code || '',
-    product_id: order?.product_id || products[0]?.id || 0,
+    product_id: order?.product_id || initialProducts[0]?.id || 0,
     quantity: order?.quantity || 0,
     entry_date: order?.entry_date ? String(order.entry_date).split('T')[0] : new Date().toISOString().split('T')[0],
     delivery_date: order?.delivery_date ? String(order.delivery_date).split('T')[0] : '',
@@ -2801,7 +2852,28 @@ function OrderForm({ order, products, operations, onSuccess }: { order: Producti
     filial: order?.filial || '',
     branch_id: (order?.branch_id ?? null) as number | null,
   }));
-  const [details, setDetails] = useState<OrderDetails>(() => order?.details || {});
+  // Details já nasce com SKU/descrição do produto vinculado preenchidos
+  // quando estiverem vazios (OP nova ou antiga sem esses campos).
+  const [details, setDetails] = useState<OrderDetails>(() => {
+    const base = order?.details || {};
+    const product = initialProducts.find(p => p.id === (order?.product_id || initialProducts[0]?.id));
+    const auto = productAutoFill(product);
+    return {
+      ...base,
+      sku: base.sku || auto.sku,
+      product_description: base.product_description || auto.product_description,
+    };
+  });
+  // Últimos valores vindos do preenchimento automático: ao trocar de
+  // produto, só atualiza o campo se ele estiver vazio ou ainda for o
+  // valor automático anterior — nunca apaga o que foi digitado à mão.
+  const [lastAutoFill, setLastAutoFill] = useState(() => {
+    const product = initialProducts.find(p => p.id === (order?.product_id || initialProducts[0]?.id));
+    return productAutoFill(product);
+  });
+  const [showNewProduct, setShowNewProduct] = useState(false);
+  const [newProduct, setNewProduct] = useState({ code: '', name: '', description: '', color: '', unit_cost: 0 });
+  const [savingProduct, setSavingProduct] = useState(false);
   const [branches, setBranches] = useState<Branch[]>([]);
   useEffect(() => {
     apiFetch('/api/branches').then(res => res.json()).then(setBranches).catch(() => setBranches([]));
@@ -2809,6 +2881,60 @@ function OrderForm({ order, products, operations, onSuccess }: { order: Producti
 
   const setDetail = <K extends keyof OrderDetails>(key: K, value: OrderDetails[K]) =>
     setDetails(prev => ({ ...prev, [key]: value }));
+
+  // Vincula um produto à OP e preenche SKU/descrição a partir dele,
+  // respeitando o que o usuário digitou manualmente.
+  const linkProduct = (product: Product) => {
+    const auto = productAutoFill(product);
+    setForm(prev => ({ ...prev, product_id: product.id }));
+    setDetails(prev => ({
+      ...prev,
+      sku: !prev.sku || prev.sku === lastAutoFill.sku ? auto.sku : prev.sku,
+      product_description:
+        !prev.product_description || prev.product_description === lastAutoFill.product_description
+          ? auto.product_description
+          : prev.product_description,
+    }));
+    setLastAutoFill(auto);
+  };
+
+  const handleProductSelect = (productId: number) => {
+    const product = products.find(p => p.id === productId);
+    if (product) {
+      linkProduct(product);
+    } else {
+      setForm(prev => ({ ...prev, product_id: productId }));
+    }
+  };
+
+  // Cadastra o produto sem sair da OP e já deixa vinculado/selecionado.
+  const handleCreateProduct = async () => {
+    if (!newProduct.name.trim() || !newProduct.code.trim()) {
+      alert('Informe o código e o nome do produto.');
+      return;
+    }
+    setSavingProduct(true);
+    try {
+      const res = await apiFetch('/api/products', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(newProduct),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.id) {
+        alert('Não foi possível cadastrar o produto. Tente de novo.');
+        return;
+      }
+      const created: Product = { ...newProduct, id: data.id };
+      setProducts(prev => [...prev, created]);
+      onProductCreated?.(created);
+      linkProduct(created);
+      setNewProduct({ code: '', name: '', description: '', color: '', unit_cost: 0 });
+      setShowNewProduct(false);
+    } finally {
+      setSavingProduct(false);
+    }
+  };
 
   const handleOpSelect = (opCode: string) => {
     setForm({ ...form, code: opCode });
@@ -2943,17 +3069,53 @@ function OrderForm({ order, products, operations, onSuccess }: { order: Producti
 
       <h4 className={sectionTitleClassName}>Produto e Grade</h4>
       <div>
-        <label className="block text-xs font-bold text-slate-400 uppercase mb-1">Produto</label>
-        <select
-          required
-          value={form.product_id}
-          onChange={e => setForm({ ...form, product_id: Number(e.target.value) })}
-          className={selectClassName}
-        >
-          <option value="">Selecionar Produto</option>
-          {products.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-        </select>
+        <label className="block text-xs font-bold text-slate-400 uppercase mb-1">Produto Vinculado</label>
+        <div className="flex gap-2">
+          <select
+            required
+            value={form.product_id}
+            onChange={e => handleProductSelect(Number(e.target.value))}
+            className={`${selectClassName} flex-1 min-w-0`}
+          >
+            <option value="">Selecionar Produto</option>
+            {products.map(p => <option key={p.id} value={p.id}>{p.code ? `${p.code} - ` : ''}{p.name}</option>)}
+          </select>
+          <button
+            type="button"
+            onClick={() => setShowNewProduct(v => !v)}
+            className="btn-secondary btn-sm shrink-0"
+          >
+            <Plus size={16} /> Novo produto
+          </button>
+        </div>
+        {form.product_id > 0 && (
+          <p className="text-xs text-slate-500 mt-1.5 flex items-center gap-1.5">
+            <Package size={12} className="text-indigo-500" />
+            Vinculado: <strong>{products.find(p => p.id === form.product_id)?.name || order?.product_name || ''}</strong>
+            {' '}— SKU e descrição são preenchidos a partir do produto.
+          </p>
+        )}
       </div>
+      {showNewProduct && (
+        <div className="rounded-2xl border border-indigo-100 bg-indigo-50/50 p-4 space-y-4">
+          <p className="text-sm font-bold text-slate-800">Cadastrar produto e vincular a esta OP</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <Input label="Código do Produto" value={newProduct.code} placeholder="Ex.: CAM-001" onChange={v => setNewProduct({ ...newProduct, code: v })} />
+            <Input label="Cor" value={newProduct.color} onChange={v => setNewProduct({ ...newProduct, color: v })} />
+          </div>
+          <Input label="Nome do Produto" value={newProduct.name} placeholder="Ex.: camiseta gola careca" onChange={v => setNewProduct({ ...newProduct, name: v })} />
+          <Input label="Descrição" value={newProduct.description} onChange={v => setNewProduct({ ...newProduct, description: v })} />
+          <Input label="Custo Unitário (R$)" type="number" value={newProduct.unit_cost} onChange={v => setNewProduct({ ...newProduct, unit_cost: Number(v) })} />
+          <div className="flex gap-2">
+            <button type="button" disabled={savingProduct} onClick={handleCreateProduct} className="btn-primary btn-sm">
+              <Plus size={16} /> {savingProduct ? 'Cadastrando...' : 'Cadastrar e vincular'}
+            </button>
+            <button type="button" onClick={() => setShowNewProduct(false)} className="btn-secondary btn-sm">
+              Cancelar
+            </button>
+          </div>
+        </div>
+      )}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <Input label="Referência / SKU" value={details.sku || ''} placeholder="Código base do modelo" onChange={v => setDetail('sku', v)} />
         <Input label="Descrição do Produto" value={details.product_description || ''} placeholder="Ex.: camiseta gola careca" onChange={v => setDetail('product_description', v)} />

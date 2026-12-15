@@ -41,6 +41,19 @@ export const suppliesConfig: CollectionConfig = {
 
 export const productsConfig: CollectionConfig = {
   table: 'products',
+  // Traz as OPs vinculadas (production_orders.product_id) para a tela de
+  // Produtos mostrar quantas/quais OPs cada produto tem. As OPs embutidas
+  // são as do próprio produto, que já é filtrado por user_id na listagem.
+  listSelect: '*, orders:production_orders(id, code, status, quantity, delivery_date)',
+  mapRow: (row) => {
+    const { orders, ...rest } = row;
+    const linked = Array.isArray(orders) ? orders : [];
+    return {
+      ...rest,
+      orders_count: linked.length,
+      orders: linked,
+    };
+  },
   createFields: {
     code: { type: 'string', maxLength: 100 },
     name: { type: 'string', required: true, maxLength: 200 },
@@ -82,12 +95,13 @@ export const branchesConfig: CollectionConfig = {
 export const ordersConfig: CollectionConfig = {
   table: 'production_orders',
   references: { product_id: 'products', branch_id: 'branches' },
-  listSelect: '*, product:products(name), branch:branches(name)',
+  listSelect: '*, product:products(name, code), branch:branches(name)',
   mapRow: (row) => {
     const { product, branch, ...rest } = row;
     return {
       ...rest,
       product_name: product?.name ?? null,
+      product_code: product?.code ?? null,
       branch_name: branch?.name ?? null,
     };
   },
