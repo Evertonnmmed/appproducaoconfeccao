@@ -89,21 +89,21 @@ const NEXT_ORDER_STATUS: Record<string, string> = {
 const SidebarItem = ({ icon: Icon, label, active, collapsed, onClick }: { icon: any, label: string, active: boolean, collapsed: boolean, onClick: () => void }) => (
   <motion.button
     onClick={onClick}
-    whileHover={{ x: collapsed ? 0 : 2 }}
+    whileHover={{ scale: 1.01 }}
     whileTap={{ scale: 0.97 }}
-    transition={{ type: 'spring', stiffness: 400, damping: 28 }}
+    transition={{ type: 'spring', stiffness: 320, damping: 30 }}
     aria-current={active ? 'page' : undefined}
     className={`w-full flex items-center gap-3 px-3 py-3 rounded-xl transition-colors duration-200 group relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 ${
       active
-        ? 'text-white'
-        : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'
+        ? 'text-indigo-600 font-semibold'
+        : 'text-slate-600 hover:bg-black/[0.04] hover:text-slate-800'
     }`}
   >
     {active && (
       <motion.span
         layoutId="sidebar-active-pill"
-        transition={{ type: 'spring', stiffness: 380, damping: 32 }}
-        className="absolute inset-0 bg-gradient-to-r from-indigo-600 to-violet-600 rounded-xl shadow-lg shadow-indigo-200"
+        transition={{ type: 'spring', stiffness: 340, damping: 34 }}
+        className="absolute inset-0 bg-indigo-500/[0.12] rounded-xl"
       />
     )}
     <Icon size={20} className="shrink-0 relative z-10" />
@@ -111,16 +111,16 @@ const SidebarItem = ({ icon: Icon, label, active, collapsed, onClick }: { icon: 
       {label}
     </span>
     {collapsed && (
-      <div className="absolute left-full ml-4 px-3 py-2 bg-slate-900 text-white text-xs rounded-lg opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-200 whitespace-nowrap z-50 translate-x-[-10px] group-hover:translate-x-0 shadow-xl">
+      <div className="absolute left-full ml-4 px-3 py-2 bg-slate-900/85 backdrop-blur-md text-white text-xs rounded-lg opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-200 whitespace-nowrap z-50 translate-x-[-10px] group-hover:translate-x-0 shadow-xl">
         {label}
-        <div className="absolute top-1/2 -left-1 -translate-y-1/2 w-2 h-2 bg-slate-900 rotate-45" />
+        <div className="absolute top-1/2 -left-1 -translate-y-1/2 w-2 h-2 bg-slate-900/85 rotate-45" />
       </div>
     )}
   </motion.button>
 );
 
 const Card = ({ children, title, action }: { children: React.ReactNode, title?: string, action?: React.ReactNode }) => (
-  <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 transition-shadow duration-300 hover:shadow-md hover:shadow-slate-200/60">
+  <div className="bg-white rounded-3xl p-6 shadow-sm border border-black/[0.04] transition-shadow duration-300 hover:shadow-md">
     {(title || action) && (
       <div className="flex justify-between items-center mb-6">
         {title && <h3 className="text-lg font-semibold text-slate-800">{title}</h3>}
@@ -316,17 +316,17 @@ function Login() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-indigo-50 via-slate-50 to-violet-100 p-4">
+    <div className="min-h-screen flex items-center justify-center bg-gradient-to-b from-white via-slate-50 to-indigo-50 p-4">
       <motion.div 
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
-        className="w-full max-w-md bg-white rounded-3xl p-8 shadow-xl border border-slate-100"
+        className="w-full max-w-md bg-white/80 backdrop-blur-xl backdrop-saturate-150 rounded-[2rem] p-10 shadow-xl border border-white/60"
       >
         <div className="flex flex-col items-center mb-8">
-          <div className="w-16 h-16 bg-indigo-600 rounded-2xl flex items-center justify-center text-white mb-4 shadow-lg shadow-indigo-200">
+          <div className="w-16 h-16 bg-gradient-to-br from-indigo-500 to-violet-600 rounded-[1.25rem] flex items-center justify-center text-white mb-5 shadow-lg shadow-indigo-500/25">
             <Factory size={32} />
           </div>
-          <h1 className="text-2xl font-bold text-slate-800">FIBRALTEX 4.1</h1>
+          <h1 className="text-3xl font-bold text-slate-800">FIBRALTEX 4.1</h1>
           <p className="text-slate-500 text-sm">Gerenciamento de Confecção Inteligente</p>
         </div>
 
@@ -347,7 +347,7 @@ function Login() {
             </p>
           )}
           <div>
-            <label className="block text-xs font-bold text-slate-400 uppercase mb-1 ml-1">E-mail</label>
+            <label className="block text-xs font-semibold text-slate-500 mb-1 ml-1">E-mail</label>
             <div className="relative">
               <Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
               <input 
@@ -356,13 +356,13 @@ function Login() {
                 value={email}
                 onChange={e => setEmail(e.target.value)}
                 placeholder="seu@email.com"
-                className="w-full pl-12 pr-4 py-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-indigo-500 outline-none transition-all"
+                className="w-full pl-12 pr-4 py-3 rounded-xl border outline-none transition-all"
               />
             </div>
           </div>
           {mode !== 'forgot' && (
           <div>
-            <label className="block text-xs font-bold text-slate-400 uppercase mb-1 ml-1">Senha</label>
+            <label className="block text-xs font-semibold text-slate-500 mb-1 ml-1">Senha</label>
             <div className="relative">
               <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
               <input 
@@ -371,7 +371,7 @@ function Login() {
                 value={password}
                 onChange={e => setPassword(e.target.value)}
                 placeholder="••••••••"
-                className="w-full pl-12 pr-4 py-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-indigo-500 outline-none transition-all"
+                className="w-full pl-12 pr-4 py-3 rounded-xl border outline-none transition-all"
               />
             </div>
           </div>
@@ -458,17 +458,17 @@ function ResetPassword({ onDone }: { onDone: () => void }) {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-indigo-50 via-slate-50 to-violet-100 p-4">
+    <div className="min-h-screen flex items-center justify-center bg-gradient-to-b from-white via-slate-50 to-indigo-50 p-4">
       <motion.div 
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
-        className="w-full max-w-md bg-white rounded-3xl p-8 shadow-xl border border-slate-100"
+        className="w-full max-w-md bg-white/80 backdrop-blur-xl backdrop-saturate-150 rounded-[2rem] p-10 shadow-xl border border-white/60"
       >
         <div className="flex flex-col items-center mb-8">
-          <div className="w-16 h-16 bg-indigo-600 rounded-2xl flex items-center justify-center text-white mb-4 shadow-lg shadow-indigo-200">
+          <div className="w-16 h-16 bg-gradient-to-br from-indigo-500 to-violet-600 rounded-[1.25rem] flex items-center justify-center text-white mb-5 shadow-lg shadow-indigo-500/25">
             <Lock size={32} />
           </div>
-          <h1 className="text-2xl font-bold text-slate-800">Nova senha</h1>
+          <h1 className="text-3xl font-bold text-slate-800">Nova senha</h1>
           <p className="text-slate-500 text-sm">Crie uma nova senha para sua conta</p>
         </div>
 
@@ -484,7 +484,7 @@ function ResetPassword({ onDone }: { onDone: () => void }) {
             </div>
           )}
           <div>
-            <label className="block text-xs font-bold text-slate-400 uppercase mb-1 ml-1">Nova senha</label>
+            <label className="block text-xs font-semibold text-slate-500 mb-1 ml-1">Nova senha</label>
             <div className="relative">
               <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
               <input 
@@ -494,12 +494,12 @@ function ResetPassword({ onDone }: { onDone: () => void }) {
                 value={password}
                 onChange={e => setPassword(e.target.value)}
                 placeholder="••••••••"
-                className="w-full pl-12 pr-4 py-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-indigo-500 outline-none transition-all"
+                className="w-full pl-12 pr-4 py-3 rounded-xl border outline-none transition-all"
               />
             </div>
           </div>
           <div>
-            <label className="block text-xs font-bold text-slate-400 uppercase mb-1 ml-1">Confirmar nova senha</label>
+            <label className="block text-xs font-semibold text-slate-500 mb-1 ml-1">Confirmar nova senha</label>
             <div className="relative">
               <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
               <input 
@@ -509,7 +509,7 @@ function ResetPassword({ onDone }: { onDone: () => void }) {
                 value={confirm}
                 onChange={e => setConfirm(e.target.value)}
                 placeholder="••••••••"
-                className="w-full pl-12 pr-4 py-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-indigo-500 outline-none transition-all"
+                className="w-full pl-12 pr-4 py-3 rounded-xl border outline-none transition-all"
               />
             </div>
           </div>
@@ -589,26 +589,26 @@ function SubscribeButton({ className = '' }: { className?: string }) {
 // Tela exibida quando o teste terminou e não há assinatura ativa.
 function Paywall({ onLogout }: { onLogout: () => void }) {
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-indigo-50 via-slate-50 to-violet-100 p-4">
+    <div className="min-h-screen flex items-center justify-center bg-gradient-to-b from-white via-slate-50 to-indigo-50 p-4">
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
-        className="w-full max-w-md bg-white rounded-3xl p-8 shadow-xl border border-slate-100"
+        className="w-full max-w-md bg-white/80 backdrop-blur-xl backdrop-saturate-150 rounded-[2rem] p-10 shadow-xl border border-white/60"
       >
         <div className="flex flex-col items-center mb-8 text-center">
-          <div className="w-16 h-16 bg-indigo-600 rounded-2xl flex items-center justify-center text-white mb-4 shadow-lg shadow-indigo-200">
+          <div className="w-16 h-16 bg-gradient-to-br from-indigo-500 to-violet-600 rounded-[1.25rem] flex items-center justify-center text-white mb-5 shadow-lg shadow-indigo-500/25">
             <Factory size={32} />
           </div>
-          <h1 className="text-2xl font-bold text-slate-800">Seu período de teste terminou</h1>
+          <h1 className="text-3xl font-bold text-slate-800">Seu período de teste terminou</h1>
           <p className="text-slate-500 text-sm mt-2">
             Assine o FIBRALTEX para continuar gerenciando sua confecção.
             Seus dados estão salvos e voltam assim que a assinatura estiver ativa.
           </p>
         </div>
 
-        <div className="rounded-2xl border border-indigo-100 bg-indigo-50/60 p-5 mb-6 text-center">
+        <div className="rounded-3xl bg-indigo-50/70 p-6 mb-6 text-center">
           <p className="text-xs font-bold text-indigo-500 uppercase tracking-wider">Plano mensal</p>
-          <p className="text-3xl font-extrabold text-slate-800 mt-1">{PLAN_PRICE_LABEL}</p>
+          <p className="text-4xl font-bold text-slate-800 mt-1">{PLAN_PRICE_LABEL}</p>
           <p className="text-xs text-slate-500 mt-2">
             Estoque, ordens de produção, equipe e chão de fábrica sem limites.
           </p>
@@ -775,19 +775,19 @@ export default function App() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setIsSidebarOpen(false)}
-            className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-30 lg:hidden"
+            className="fixed inset-0 bg-black/30 backdrop-blur-md z-30 lg:hidden"
           />
         )}
       </AnimatePresence>
 
       {/* Sidebar */}
       <aside 
-        className={`fixed inset-y-0 left-0 z-40 bg-white border-r border-slate-100 transition-all duration-300 flex flex-col h-full
+        className={`fixed inset-y-0 left-0 z-40 bg-white/75 backdrop-blur-xl backdrop-saturate-150 border-r border-black/[0.06] transition-all duration-300 flex flex-col h-full
           ${isSidebarOpen ? 'w-64 translate-x-0' : 'w-64 -translate-x-full lg:w-20 lg:translate-x-0'}
         `}
       >
         <div className="p-5 flex items-center gap-3 h-20 border-b border-slate-50">
-          <div className="w-10 h-10 bg-indigo-600 rounded-xl flex items-center justify-center text-white shrink-0 shadow-lg shadow-indigo-100">
+          <div className="w-10 h-10 bg-gradient-to-br from-indigo-500 to-violet-600 rounded-xl flex items-center justify-center text-white shrink-0 shadow-sm shadow-indigo-500/25">
             {company?.logo ? (
               <img src={company.logo} alt="Logo" className="w-full h-full object-cover rounded-xl" />
             ) : (
@@ -814,7 +814,7 @@ export default function App() {
         <div className="p-3 border-t border-slate-50 space-y-1.5">
           <SidebarItem icon={Settings} label="Configurações" active={activeTab === 'configuracoes'} collapsed={!isSidebarOpen} onClick={() => { setActiveTab('configuracoes'); if(window.innerWidth < 1024) setIsSidebarOpen(false); }} />
           
-          <div className={`mt-4 p-3 bg-slate-50 rounded-xl transition-all duration-300 flex items-center gap-3 ${!isSidebarOpen && 'lg:p-1 lg:bg-transparent'}`}>
+          <div className={`mt-4 p-3 bg-black/[0.04] rounded-2xl transition-all duration-300 flex items-center gap-3 ${!isSidebarOpen && 'lg:p-1 lg:bg-transparent'}`}>
             <div className="w-8 h-8 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-600 font-bold text-xs shrink-0 overflow-hidden border border-white">
               {user?.photo ? <img src={user.photo} alt="User" className="w-full h-full object-cover" /> : user?.name?.charAt(0) || 'U'}
             </div>
@@ -840,7 +840,7 @@ export default function App() {
 
       {/* Main Content */}
       <main className={`flex-1 transition-all duration-300 min-w-0 ${isSidebarOpen ? 'lg:ml-64' : 'lg:ml-20'}`}>
-        <header className="h-16 bg-white border-b border-slate-100 flex items-center justify-between px-4 lg:px-8 sticky top-0 z-20 shadow-sm">
+        <header className="h-16 bg-slate-50/70 backdrop-blur-xl backdrop-saturate-150 border-b border-black/[0.06] flex items-center justify-between px-4 lg:px-8 sticky top-0 z-20">
           <div className="flex items-center gap-4">
             <button 
               onClick={() => setIsSidebarOpen(!isSidebarOpen)}
@@ -879,7 +879,7 @@ export default function App() {
               initial={{ opacity: 0, y: 16, scale: 0.995 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -8, scale: 0.995 }}
-              transition={{ type: 'spring', stiffness: 260, damping: 30 }}
+              transition={{ type: 'spring', stiffness: 240, damping: 30 }}
             >
               {renderContent()}
             </motion.div>
@@ -931,7 +931,7 @@ function DashboardView({ dashboard, user, onUpdate }: { dashboard: DashboardData
   return (
     <div className="space-y-8">
       <div>
-        <h2 className="text-2xl font-bold text-slate-800">Olá, {user?.name || 'Administrador'}! 👋</h2>
+        <h2 className="text-3xl font-bold text-slate-800">Olá, {user?.name || 'Administrador'}! 👋</h2>
         <p className="text-slate-500">Bem-vindo ao painel de controle da sua confecção.</p>
       </div>
 
@@ -960,7 +960,7 @@ function DashboardView({ dashboard, user, onUpdate }: { dashboard: DashboardData
         ))}
       </motion.div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         <div className="lg:col-span-2 space-y-8">
           <Card title="Acompanhamento de Produções">
             <div className="space-y-4">
@@ -1188,7 +1188,7 @@ function InventoryView({ onUpdate }: { onUpdate: () => void }) {
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <h2 className="text-2xl font-bold text-slate-800">Gestão de Estoque</h2>
+        <h2 className="text-3xl font-bold text-slate-800">Gestão de Estoque</h2>
         <button 
           onClick={() => { setEditingItem(null); setIsModalOpen(true); }}
           className="btn-primary w-full sm:w-auto"
@@ -1278,7 +1278,7 @@ function ProductsView({ onUpdate, onOpenOrder }: { onUpdate: () => void, onOpenO
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <h2 className="text-2xl font-bold text-slate-800">Catálogo de Produtos</h2>
+        <h2 className="text-3xl font-bold text-slate-800">Catálogo de Produtos</h2>
         <button 
           onClick={() => { setEditingProduct(null); setIsModalOpen(true); }}
           className="btn-primary w-full sm:w-auto"
@@ -1418,7 +1418,7 @@ function OperationsView({ onUpdate }: { onUpdate: () => void }) {
   return (
     <div className="space-y-6">
       <div className="flex justify-between items-center">
-        <h2 className="text-2xl font-bold text-slate-800">CADASTRO DE OPs</h2>
+        <h2 className="text-3xl font-bold text-slate-800">CADASTRO DE OPs</h2>
         <button 
           onClick={() => { setEditingOp(null); setIsModalOpen(true); }}
           className="btn-primary"
@@ -1503,7 +1503,7 @@ function TeamView({ onUpdate }: { onUpdate: () => void }) {
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <h2 className="text-2xl font-bold text-slate-800">Gestão da Equipe</h2>
+        <h2 className="text-3xl font-bold text-slate-800">Gestão da Equipe</h2>
         <button 
           onClick={() => { setEditingMember(null); setIsModalOpen(true); }}
           className="btn-primary w-full sm:w-auto"
@@ -1580,7 +1580,7 @@ function BranchesView({ onUpdate }: { onUpdate: () => void }) {
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <h2 className="text-2xl font-bold text-slate-800">Filiais</h2>
+        <h2 className="text-3xl font-bold text-slate-800">Filiais</h2>
         <button
           onClick={() => { setEditingBranch(null); setIsModalOpen(true); }}
           className="btn-primary w-full sm:w-auto"
@@ -1848,7 +1848,7 @@ function ProductionView({ onUpdate, focusOrderId, onFocusHandled }: {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h2 className="text-2xl font-bold text-slate-800">Produção</h2>
+          <h2 className="text-3xl font-bold text-slate-800">Produção</h2>
           <p className="text-slate-500">Ordens de produção e apontamentos do chão de fábrica na mesma tela</p>
         </div>
         <button
@@ -1871,7 +1871,7 @@ function ProductionView({ onUpdate, focusOrderId, onFocusHandled }: {
 
       <p className="text-xs text-slate-400 -mt-2">Arraste um card pela alça <GripVertical size={12} className="inline -mt-0.5" /> para mudar a OP de fase.</p>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         {columns.map(column => {
           const columnOrders = orders.filter(o => column.statuses.includes(o.status));
           const isDropTarget = drag?.active && dragOverColumn === column.title
@@ -1880,17 +1880,17 @@ function ProductionView({ onUpdate, focusOrderId, onFocusHandled }: {
           <div
             key={column.title}
             data-drop-column={column.title}
-            className={`space-y-4 rounded-2xl p-2 -m-2 transition-colors duration-150 ${
-              isDropTarget ? 'bg-indigo-50 ring-2 ring-indigo-400 ring-dashed' : ''
+            className={`space-y-4 rounded-3xl p-3 transition-all duration-200 ${
+              isDropTarget ? 'bg-indigo-50 ring-2 ring-indigo-400/70' : 'bg-black/[0.025]'
             }`}
           >
-            <h3 className="text-sm font-bold text-slate-400 uppercase tracking-widest flex items-center gap-2">
+            <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wider flex items-center gap-2 px-1">
               {column.title} <Badge variant="info">{columnOrders.length}</Badge>
             </h3>
             <div className="space-y-4 min-h-[120px]">
               {columnOrders.length === 0 && (
                 <div className={`rounded-2xl border-2 border-dashed py-8 text-center text-xs italic ${
-                  isDropTarget ? 'border-indigo-400 text-indigo-500' : 'border-slate-200 text-slate-400'
+                  isDropTarget ? 'border-indigo-400 text-indigo-500' : 'border-black/[0.08] text-slate-400'
                 }`}>
                   {isDropTarget ? 'Solte para mover para cá' : 'Nenhuma OP nesta fase'}
                 </div>
@@ -1957,23 +1957,23 @@ function ProductionView({ onUpdate, focusOrderId, onFocusHandled }: {
                     )}
                     <div className="grid grid-cols-2 gap-4 text-xs mb-4">
                       <div>
-                        <p className="text-slate-400 uppercase font-semibold mb-1">Quantidade</p>
+                        <p className="text-slate-500 font-medium mb-1">Quantidade</p>
                         <p className="text-slate-700 font-bold">{order.quantity} peças</p>
                       </div>
                       <div>
-                        <p className="text-slate-400 uppercase font-semibold mb-1">Prioridade</p>
+                        <p className="text-slate-500 font-medium mb-1">Prioridade</p>
                         <Badge variant={getPriorityColor(order.priority)}>{order.priority}</Badge>
                       </div>
                       <div>
-                        <p className="text-slate-400 uppercase font-semibold mb-1">Status</p>
+                        <p className="text-slate-500 font-medium mb-1">Status</p>
                         <p className="text-slate-700 font-bold">{order.status}</p>
                       </div>
                       <div>
-                        <p className="text-slate-400 uppercase font-semibold mb-1">Previsão de Entrega</p>
+                        <p className="text-slate-500 font-medium mb-1">Previsão de Entrega</p>
                         <p className="text-slate-700 font-bold">{order.delivery_date ? new Date(order.delivery_date).toLocaleDateString() : '-'}</p>
                       </div>
                       <div>
-                        <p className="text-slate-400 uppercase font-semibold mb-1">Filial</p>
+                        <p className="text-slate-500 font-medium mb-1">Filial</p>
                         <p className="text-slate-700 font-bold">{order.filial || '-'}</p>
                       </div>
                     </div>
@@ -1998,7 +1998,7 @@ function ProductionView({ onUpdate, focusOrderId, onFocusHandled }: {
 
                     {/* Apontamentos do chão de fábrica desta OP */}
                     <div className="mt-4 pt-4 border-t border-slate-100">
-                      <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2 flex items-center gap-2">
+                      <p className="text-xs font-semibold text-slate-500 tracking-wider mb-2 flex items-center gap-2">
                         <Factory size={14} /> Apontamentos
                         <Badge variant="info">{orderLogs.length}</Badge>
                       </p>
@@ -2059,7 +2059,7 @@ function ProductionView({ onUpdate, focusOrderId, onFocusHandled }: {
                               required
                               value={pointingOperatorId}
                               onChange={e => setPointingOperatorId(e.target.value)}
-                              className="flex-1 min-w-0 px-3 py-2 rounded-lg border border-slate-200 text-sm outline-none focus:ring-2 focus:ring-indigo-500 bg-white"
+                              className="flex-1 min-w-0 px-3 py-2 rounded-lg border text-sm outline-none"
                             >
                               <option value="">Operador</option>
                               {team.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
@@ -2103,7 +2103,7 @@ function ProductionView({ onUpdate, focusOrderId, onFocusHandled }: {
       {/* Card fantasma que segue o dedo/mouse durante o arrasto */}
       {drag?.active && draggedOrder && (
         <div
-          className="fixed z-50 pointer-events-none bg-white rounded-2xl p-4 shadow-2xl shadow-slate-400/40 border-2 border-indigo-400 rotate-1 opacity-95"
+          className="fixed z-50 pointer-events-none bg-white/95 backdrop-blur-xl rounded-3xl p-4 shadow-2xl border border-black/[0.06] rotate-1 opacity-95"
           style={{
             left: drag.x - drag.offsetX,
             top: drag.y - drag.offsetY,
@@ -2273,7 +2273,7 @@ function ReportsView() {
                   <CheckCircle2 size={24} />
                 </div>
                 <div>
-                  <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">Peças Finalizadas</p>
+                  <p className="text-xs font-semibold text-slate-500 tracking-wider">Peças Finalizadas</p>
                   <h3 className="text-2xl font-bold text-slate-800">{totalFinishedPieces}</h3>
                 </div>
               </div>
@@ -2284,7 +2284,7 @@ function ReportsView() {
                   <Play size={24} />
                 </div>
                 <div>
-                  <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">Em Produção (Peças)</p>
+                  <p className="text-xs font-semibold text-slate-500 tracking-wider">Em Produção (Peças)</p>
                   <h3 className="text-2xl font-bold text-slate-800">{totalInProductionPieces}</h3>
                 </div>
               </div>
@@ -2295,7 +2295,7 @@ function ReportsView() {
                   <Calendar size={24} />
                 </div>
                 <div>
-                  <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">Planejado (Peças)</p>
+                  <p className="text-xs font-semibold text-slate-500 tracking-wider">Planejado (Peças)</p>
                   <h3 className="text-2xl font-bold text-slate-800">{totalPlannedPieces}</h3>
                 </div>
               </div>
@@ -2409,22 +2409,22 @@ function ReportsView() {
             <div className="mb-6 space-y-4 print:hidden">
               <div className="flex flex-wrap gap-4 items-end">
                 <div className="flex-1 min-w-[150px]">
-                  <label className="block text-xs font-bold text-slate-400 uppercase mb-1 ml-1">Filtrar por OP</label>
-                  <select value={filterOp} onChange={e => setFilterOp(e.target.value)} className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-indigo-500 outline-none bg-white">
+                  <label className="block text-xs font-semibold text-slate-500 mb-1 ml-1">Filtrar por OP</label>
+                  <select value={filterOp} onChange={e => setFilterOp(e.target.value)} className="w-full px-4 py-3 rounded-xl border outline-none">
                     <option value="">Todas as OPs</option>
                     {opOptions.map(op => <option key={op} value={op}>#{op}</option>)}
                   </select>
                 </div>
                 <div className="flex-1 min-w-[150px]">
-                  <label className="block text-xs font-bold text-slate-400 uppercase mb-1 ml-1">Filtrar por Produtor</label>
-                  <select value={filterOperator} onChange={e => setFilterOperator(e.target.value)} className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-indigo-500 outline-none bg-white">
+                  <label className="block text-xs font-semibold text-slate-500 mb-1 ml-1">Filtrar por Produtor</label>
+                  <select value={filterOperator} onChange={e => setFilterOperator(e.target.value)} className="w-full px-4 py-3 rounded-xl border outline-none">
                     <option value="">Todos os produtores</option>
                     {operatorOptions.map(name => <option key={name} value={name}>{name}</option>)}
                   </select>
                 </div>
                 <div className="flex-1 min-w-[150px]">
-                  <label className="block text-xs font-bold text-slate-400 uppercase mb-1 ml-1">Filtrar por Filial</label>
-                  <select value={filterFilial} onChange={e => setFilterFilial(e.target.value)} className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-indigo-500 outline-none bg-white">
+                  <label className="block text-xs font-semibold text-slate-500 mb-1 ml-1">Filtrar por Filial</label>
+                  <select value={filterFilial} onChange={e => setFilterFilial(e.target.value)} className="w-full px-4 py-3 rounded-xl border outline-none">
                     <option value="">Todas as filiais</option>
                     {filialOptions.map(name => <option key={name} value={name}>{name}</option>)}
                   </select>
@@ -2483,7 +2483,7 @@ function ReportsView() {
   return (
     <div className="space-y-8 pb-12 print:bg-white print:m-0 print:p-0">
       <div className="flex justify-between items-center print:hidden">
-        <h2 className="text-2xl font-bold text-slate-800">Relatórios e Indicadores</h2>
+        <h2 className="text-3xl font-bold text-slate-800">Relatórios e Indicadores</h2>
       </div>
       
       {sectionOrder.map((sectionId, index) => renderSection(sectionId, index))}
@@ -2550,7 +2550,7 @@ function SettingsView({ company, user, onUpdate }: { company: CompanyInfo | null
               )}
             </div>
             <div className="text-center sm:text-left">
-              <label className="bg-white border border-slate-200 px-4 py-2 rounded-lg text-sm font-semibold cursor-pointer hover:bg-slate-50 transition-colors inline-block">
+              <label className="bg-black/[0.05] px-4 py-2 rounded-full text-sm font-semibold cursor-pointer hover:bg-black/[0.08] transition-colors inline-block">
                 Alterar Logomarca
                 <input type="file" className="hidden" accept="image/*" onChange={handleLogoChange} />
               </label>
@@ -2583,7 +2583,7 @@ function SettingsView({ company, user, onUpdate }: { company: CompanyInfo | null
               )}
             </div>
             <div className="text-center sm:text-left">
-              <label className="bg-white border border-slate-200 px-4 py-2 rounded-lg text-sm font-semibold cursor-pointer hover:bg-slate-50 transition-colors inline-block">
+              <label className="bg-black/[0.05] px-4 py-2 rounded-full text-sm font-semibold cursor-pointer hover:bg-black/[0.08] transition-colors inline-block">
                 Alterar Foto de Perfil
                 <input type="file" className="hidden" accept="image/*" onChange={handlePhotoChange} />
               </label>
@@ -2611,17 +2611,17 @@ function Modal({ title, children, onClose, wide = false }: { title: string, chil
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/30 backdrop-blur-md"
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
       <motion.div
-        initial={{ scale: 0.92, opacity: 0, y: 16 }}
+        initial={{ scale: 0.96, opacity: 0, y: 12 }}
         animate={{ scale: 1, opacity: 1, y: 0 }}
-        transition={{ type: 'spring', stiffness: 320, damping: 28 }}
-        className={`bg-white rounded-3xl w-full ${wide ? 'max-w-2xl' : 'max-w-md'} max-h-[92vh] flex flex-col overflow-hidden shadow-2xl`}
+        transition={{ type: 'spring', stiffness: 300, damping: 30 }}
+        className={`bg-white rounded-3xl w-full ${wide ? 'max-w-2xl' : 'max-w-md'} max-h-[92vh] flex flex-col overflow-hidden shadow-2xl border border-black/[0.04]`}
       >
         <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-center shrink-0">
-          <h3 className="text-lg font-bold text-slate-800">{title}</h3>
+          <h3 className="text-lg font-semibold text-slate-800">{title}</h3>
           <button onClick={onClose} aria-label="Fechar" className="btn-icon hover:bg-slate-100"><X size={20} /></button>
         </div>
         <div className="p-6 overflow-y-auto">
@@ -2635,14 +2635,14 @@ function Modal({ title, children, onClose, wide = false }: { title: string, chil
 function Input({ label, value, onChange, type = 'text', required = false, placeholder }: { label: string, value: any, onChange: (v: any) => void, type?: string, required?: boolean, placeholder?: string }) {
   return (
     <div>
-      <label className="block text-xs font-bold text-slate-400 uppercase mb-1">{label}</label>
+      <label className="block text-xs font-semibold text-slate-500 mb-1">{label}</label>
       <input
         type={type}
         required={required}
         value={value}
         placeholder={placeholder}
         onChange={e => onChange(e.target.value)}
-        className="w-full px-4 py-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-indigo-500 outline-none transition-all"
+        className="w-full px-4 py-2 rounded-xl border outline-none transition-all"
       />
     </div>
   );
@@ -2667,11 +2667,11 @@ function SupplyForm({ item, onSuccess }: { item: Supply | null, onSuccess: () =>
       <div className="grid grid-cols-2 gap-4">
         <Input label="Quantidade" type="number" value={form.quantity} onChange={v => setForm({ ...form, quantity: Number(v) })} required />
         <div>
-          <label className="block text-xs font-bold text-slate-400 uppercase mb-1">Unidade</label>
+          <label className="block text-xs font-semibold text-slate-500 mb-1">Unidade</label>
           <select 
             value={form.unit} 
             onChange={e => setForm({ ...form, unit: e.target.value })}
-            className="w-full px-4 py-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-indigo-500 outline-none"
+            className="w-full px-4 py-2 rounded-xl border outline-none"
           >
             <option value="peças">Peças</option>
             <option value="metros">Metros</option>
@@ -2716,7 +2716,7 @@ function ProductForm({ product, onSuccess }: { product: Product | null, onSucces
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
       <div className="bg-slate-50 p-6 rounded-2xl border border-slate-100">
-        <h4 className="text-xs font-bold text-slate-400 uppercase mb-4 tracking-wider">Mídia do Produto</h4>
+        <h4 className="text-xs font-semibold text-slate-500 mb-4 tracking-wider">Mídia do Produto</h4>
         <div className="flex flex-col items-center">
           <label className="relative group cursor-pointer">
             <div className="w-48 h-48 rounded-2xl bg-white border-2 border-dashed border-slate-200 flex flex-col items-center justify-center overflow-hidden group-hover:border-indigo-300 transition-all shadow-sm">
@@ -2788,11 +2788,11 @@ function OperationForm({ op, onSuccess }: { op: Operation | null, onSuccess: () 
       <Input label="Número da OP" value={form.code} onChange={v => setForm({ ...form, code: v })} required />
       <Input label="Descrição" value={form.description} onChange={v => setForm({ ...form, description: v })} required />
       <div>
-        <label className="block text-xs font-bold text-slate-400 uppercase mb-1">Status</label>
+        <label className="block text-xs font-semibold text-slate-500 mb-1">Status</label>
         <select 
           value={form.status} 
           onChange={e => setForm({ ...form, status: e.target.value })}
-          className="w-full px-4 py-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-indigo-500 outline-none"
+          className="w-full px-4 py-2 rounded-xl border outline-none"
         >
           <option value="Aguardando">Aguardando</option>
           <option value="Em execução">Em execução</option>
@@ -2841,7 +2841,7 @@ function TeamForm({ member, onSuccess }: { member: TeamMember | null, onSuccess:
             <Users size={40} className="text-slate-300" />
           )}
         </div>
-        <label className="cursor-pointer bg-slate-100 hover:bg-slate-200 text-slate-600 px-4 py-2 rounded-lg text-sm font-bold transition-colors">
+        <label className="cursor-pointer bg-black/[0.05] hover:bg-black/[0.08] text-slate-700 px-4 py-2 rounded-full text-sm font-semibold transition-colors">
           {form.avatar ? 'Trocar Foto' : 'Adicionar Foto'}
           <input type="file" className="hidden" accept="image/*" onChange={handlePhotoChange} />
         </label>
@@ -2891,7 +2891,7 @@ function BranchForm({ branch, onSuccess }: { branch: Branch | null, onSuccess: (
             <MapPin size={40} className="text-slate-300" />
           )}
         </div>
-        <label className="cursor-pointer bg-slate-100 hover:bg-slate-200 text-slate-600 px-4 py-2 rounded-lg text-sm font-bold transition-colors">
+        <label className="cursor-pointer bg-black/[0.05] hover:bg-black/[0.08] text-slate-700 px-4 py-2 rounded-full text-sm font-semibold transition-colors">
           {form.logo_url ? 'Trocar Logo' : 'Subir Logo'}
           <input type="file" className="hidden" accept="image/*" onChange={handleLogoChange} />
         </label>
@@ -2906,7 +2906,7 @@ function BranchForm({ branch, onSuccess }: { branch: Branch | null, onSuccess: (
   );
 }
 
-const selectClassName = "w-full px-4 py-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-indigo-500 outline-none bg-white";
+const selectClassName = "w-full px-4 py-2 rounded-xl border outline-none";
 const sectionTitleClassName = "text-sm font-bold text-slate-700 uppercase tracking-wider border-b border-slate-100 pb-2 pt-2";
 
 // Linhas editáveis (grade de tamanhos/cores, aviamentos): rótulo + quantidade.
@@ -2922,7 +2922,7 @@ function GradeRowsEditor({ label, rows, onChange, labelPlaceholder, suggestions 
   const listId = suggestions ? `sugestoes-${label.replace(/\W+/g, '-').toLowerCase()}` : undefined;
   return (
     <div>
-      <label className="block text-xs font-bold text-slate-400 uppercase mb-1">{label}</label>
+      <label className="block text-xs font-semibold text-slate-500 mb-1">{label}</label>
       <div className="space-y-2">
         {rows.map((row, index) => (
           <div key={index} className="flex gap-2">
@@ -2931,7 +2931,7 @@ function GradeRowsEditor({ label, rows, onChange, labelPlaceholder, suggestions 
               placeholder={labelPlaceholder}
               list={listId}
               onChange={e => updateRow(index, { label: e.target.value })}
-              className="flex-1 min-w-0 px-4 py-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-indigo-500 outline-none"
+              className="flex-1 min-w-0 px-4 py-2 rounded-xl border outline-none"
             />
             <input
               type="number"
@@ -2939,7 +2939,7 @@ function GradeRowsEditor({ label, rows, onChange, labelPlaceholder, suggestions 
               value={row.quantity || ''}
               placeholder="Qtd"
               onChange={e => updateRow(index, { quantity: Number(e.target.value) || 0 })}
-              className="w-24 px-4 py-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-indigo-500 outline-none"
+              className="w-24 px-4 py-2 rounded-xl border outline-none"
             />
             <button
               type="button"
@@ -3141,7 +3141,7 @@ function OrderForm({ order, products: initialProducts, operations, onSuccess, on
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <Input label="Número da OP" value={form.code} placeholder="OP-2026-0142" onChange={v => setForm({ ...form, code: v })} required />
         <div>
-          <label className="block text-xs font-bold text-slate-400 uppercase mb-1">Chamar OP Cadastrada</label>
+          <label className="block text-xs font-semibold text-slate-500 mb-1">Chamar OP Cadastrada</label>
           <select
             onChange={e => handleOpSelect(e.target.value)}
             className={selectClassName}
@@ -3162,19 +3162,19 @@ function OrderForm({ order, products: initialProducts, operations, onSuccess, on
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
-          <label className="block text-xs font-bold text-slate-400 uppercase mb-1">Status</label>
+          <label className="block text-xs font-semibold text-slate-500 mb-1">Status</label>
           <select value={form.status} onChange={e => setForm({ ...form, status: e.target.value })} className={selectClassName}>
             {statusOptions.map(status => <option key={status} value={status}>{status}</option>)}
           </select>
         </div>
         <div>
-          <label className="block text-xs font-bold text-slate-400 uppercase mb-1">Prioridade</label>
+          <label className="block text-xs font-semibold text-slate-500 mb-1">Prioridade</label>
           <select value={form.priority} onChange={e => setForm({ ...form, priority: e.target.value })} className={selectClassName}>
             {priorityOptions.map(priority => <option key={priority} value={priority}>{priority}</option>)}
           </select>
         </div>
         <div>
-          <label className="block text-xs font-bold text-slate-400 uppercase mb-1">Tipo de Produção</label>
+          <label className="block text-xs font-semibold text-slate-500 mb-1">Tipo de Produção</label>
           <select
             value={details.production_type || ''}
             onChange={e => setDetail('production_type', e.target.value)}
@@ -3193,7 +3193,7 @@ function OrderForm({ order, products: initialProducts, operations, onSuccess, on
       </div>
       {branches.length > 0 ? (
         <div>
-          <label className="block text-xs font-bold text-slate-400 uppercase mb-1">Filial</label>
+          <label className="block text-xs font-semibold text-slate-500 mb-1">Filial</label>
           <select
             value={form.branch_id || ''}
             onChange={e => {
@@ -3213,7 +3213,7 @@ function OrderForm({ order, products: initialProducts, operations, onSuccess, on
 
       <h4 className={sectionTitleClassName}>Produto e Grade</h4>
       <div>
-        <label className="block text-xs font-bold text-slate-400 uppercase mb-1">Produto Vinculado</label>
+        <label className="block text-xs font-semibold text-slate-500 mb-1">Produto Vinculado</label>
         <div className="flex gap-2">
           <select
             required
@@ -3290,7 +3290,7 @@ function OrderForm({ order, products: initialProducts, operations, onSuccess, on
 
       <h4 className={sectionTitleClassName}>Materiais (Tecidos e Aviamentos)</h4>
       <div>
-        <p className="text-xs font-bold text-slate-400 uppercase mb-2">Tecido Principal</p>
+        <p className="text-xs font-semibold text-slate-500 mb-2">Tecido Principal</p>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
           <Input label="Código" value={details.main_fabric?.code || ''} onChange={v => setDetail('main_fabric', { ...details.main_fabric, code: v })} />
           <Input label="Cor" value={details.main_fabric?.color || ''} onChange={v => setDetail('main_fabric', { ...details.main_fabric, color: v })} />
@@ -3299,7 +3299,7 @@ function OrderForm({ order, products: initialProducts, operations, onSuccess, on
         </div>
       </div>
       <div>
-        <p className="text-xs font-bold text-slate-400 uppercase mb-2">Tecido Secundário</p>
+        <p className="text-xs font-semibold text-slate-500 mb-2">Tecido Secundário</p>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
           <Input label="Código" value={details.secondary_fabric?.code || ''} onChange={v => setDetail('secondary_fabric', { ...details.secondary_fabric, code: v })} />
           <Input label="Cor" value={details.secondary_fabric?.color || ''} onChange={v => setDetail('secondary_fabric', { ...details.secondary_fabric, color: v })} />
@@ -3314,7 +3314,7 @@ function OrderForm({ order, products: initialProducts, operations, onSuccess, on
         labelPlaceholder="Linha, zíper, botão, etiqueta, elástico, entretela..."
       />
       <div>
-        <label className="block text-xs font-bold text-slate-400 uppercase mb-1">Status de Suprimentos</label>
+        <label className="block text-xs font-semibold text-slate-500 mb-1">Status de Suprimentos</label>
         <select
           value={details.supplies_status || ''}
           onChange={e => setDetail('supplies_status', e.target.value)}
@@ -3327,7 +3327,7 @@ function OrderForm({ order, products: initialProducts, operations, onSuccess, on
 
       <h4 className={sectionTitleClassName}>Etapas, Custos e Execução</h4>
       <div>
-        <label className="block text-xs font-bold text-slate-400 uppercase mb-2">Roteiro / Etapas</label>
+        <label className="block text-xs font-semibold text-slate-500 mb-2">Roteiro / Etapas</label>
         <div className="flex flex-wrap gap-2">
           {ORDER_STEP_OPTIONS.map(step => {
             const checked = (details.steps || []).includes(step);
@@ -3359,13 +3359,13 @@ function OrderForm({ order, products: initialProducts, operations, onSuccess, on
         <Input label="Refugo / 2ª Linha" type="number" value={details.waste_quantity ?? ''} onChange={v => setDetail('waste_quantity', numberOrNull(v))} />
       </div>
       <div>
-        <label className="block text-xs font-bold text-slate-400 uppercase mb-1">Observações Gerais</label>
+        <label className="block text-xs font-semibold text-slate-500 mb-1">Observações Gerais</label>
         <textarea
           value={details.notes || ''}
           placeholder="Instruções especiais de lavagem, embalagem ou restrições do lote"
           onChange={e => setDetail('notes', e.target.value)}
           rows={3}
-          className="w-full px-4 py-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-indigo-500 outline-none transition-all"
+          className="w-full px-4 py-2 rounded-xl border outline-none transition-all"
         />
       </div>
       <button type="submit" className="btn-primary w-full py-3">
@@ -3408,44 +3408,44 @@ function LogForm({ log, orders, team, operations, onSuccess }: { log: Production
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <div>
-        <label className="block text-xs font-bold text-slate-400 uppercase mb-1">Ordem de Produção</label>
+        <label className="block text-xs font-semibold text-slate-500 mb-1">Ordem de Produção</label>
         <select 
           required
           value={form.order_id}
           onChange={e => setForm({ ...form, order_id: Number(e.target.value) })}
-          className="w-full px-4 py-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-indigo-500 outline-none"
+          className="w-full px-4 py-2 rounded-xl border outline-none"
         >
           {orders.map(o => <option key={o.id} value={o.id}>#{o.code || o.id} - {o.product_name}</option>)}
         </select>
       </div>
       <div>
-        <label className="block text-xs font-bold text-slate-400 uppercase mb-1">Operador</label>
+        <label className="block text-xs font-semibold text-slate-500 mb-1">Operador</label>
         <select 
           required
           value={form.operator_id}
           onChange={e => setForm({ ...form, operator_id: Number(e.target.value) })}
-          className="w-full px-4 py-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-indigo-500 outline-none"
+          className="w-full px-4 py-2 rounded-xl border outline-none"
         >
           {team.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
         </select>
       </div>
       <div>
-        <label className="block text-xs font-bold text-slate-400 uppercase mb-1">Operação</label>
+        <label className="block text-xs font-semibold text-slate-500 mb-1">Operação</label>
         <select 
           required
           value={form.operation_id}
           onChange={e => setForm({ ...form, operation_id: Number(e.target.value) })}
-          className="w-full px-4 py-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-indigo-500 outline-none"
+          className="w-full px-4 py-2 rounded-xl border outline-none"
         >
           {operations.map(o => <option key={o.id} value={o.id}>{o.description}</option>)}
         </select>
       </div>
       <div>
-        <label className="block text-xs font-bold text-slate-400 uppercase mb-1">Status</label>
+        <label className="block text-xs font-semibold text-slate-500 mb-1">Status</label>
         <select 
           value={form.status}
           onChange={e => setForm({ ...form, status: e.target.value })}
-          className="w-full px-4 py-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-indigo-500 outline-none"
+          className="w-full px-4 py-2 rounded-xl border outline-none"
         >
           <option value="Aguardando">Aguardando</option>
           <option value="Em Produção">Em Produção</option>
