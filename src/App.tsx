@@ -25,6 +25,8 @@ import {
   Crown,
   MapPin,
   GripVertical,
+  Printer,
+  Search,
   User as UserIcon
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
@@ -1928,9 +1930,22 @@ function ProductionView({ onUpdate, focusOrderId, onFocusHandled }: {
   );
 }
 
+type ReportStatusFilter = 'todas' | 'ativas' | 'em-producao' | 'finalizadas' | 'planejadas' | 'canceladas';
+
+const REPORT_STATUS_FILTERS: { value: ReportStatusFilter; label: string }[] = [
+  { value: 'todas', label: 'Todas' },
+  { value: 'ativas', label: 'Ativas' },
+  { value: 'em-producao', label: 'Em Produção' },
+  { value: 'finalizadas', label: 'Finalizadas' },
+  { value: 'planejadas', label: 'Planejadas' },
+  { value: 'canceladas', label: 'Canceladas' },
+];
+
 function ReportsView() {
   const [orders, setOrders] = useState<ProductionOrder[]>([]);
   const [sectionOrder, setSectionOrder] = useState([0, 1]);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<ReportStatusFilter>('todas');
 
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -1978,60 +1993,103 @@ function ReportsView() {
     }
   };
 
+  // --- Filtros do relatório (valem para tela, KPIs, PDF, impressão e CSV) ---
+  const normalizeText = (v: unknown) => String(v ?? '')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  const searchTerm = normalizeText(search);
+  const matchesSearch = (o: ProductionOrder) => !searchTerm || [
+    o.code, o.id, o.product_name, o.product_code,
+    o.details?.sku, o.details?.product_description,
+  ].some(v => normalizeText(v).includes(searchTerm));
+  const matchesStatusFilter = (o: ProductionOrder) => {
+    switch (statusFilter) {
+      case 'ativas': return !isFinishedStatus(o.status) && o.status !== 'Cancelada';
+      case 'em-producao': return isInProductionStatus(o.status);
+      case 'finalizadas': return isFinishedStatus(o.status);
+      case 'planejadas': return ['Planejado', 'Rascunho', 'Aberta'].includes(o.status);
+      case 'canceladas': return o.status === 'Cancelada';
+      default: return true;
+    }
+  };
+  const filteredOrders = orders.filter(o => matchesStatusFilter(o) && matchesSearch(o));
+  const statusFilterLabel = REPORT_STATUS_FILTERS.find(f => f.value === statusFilter)?.label ?? 'Todas';
+  const hasActiveFilters = statusFilter !== 'todas' || search.trim() !== '';
+  const clearFilters = () => { setSearch(''); setStatusFilter('todas'); };
+  const filterSummary = `Filtro: ${statusFilterLabel}`
+    + (search.trim() ? ` · Busca: ${search.trim()}` : '')
+    + ` · ${filteredOrders.length} ${filteredOrders.length === 1 ? 'OP' : 'OPs'}`;
+
+  const activeOrders = filteredOrders.filter(o => !isFinishedStatus(o.status) && o.status !== 'Cancelada');
+  const finishedOrders = filteredOrders.filter(o => isFinishedStatus(o.status));
+
+  const totalFinishedPieces = finishedOrders.reduce((acc, o) => acc + o.quantity, 0);
+  const totalInProductionPieces = activeOrders.filter(o => isInProductionStatus(o.status)).reduce((acc, o) => acc + o.quantity, 0);
+  const totalPlannedPieces = activeOrders.filter(o => ['Planejado', 'Rascunho', 'Aberta'].includes(o.status)).reduce((acc, o) => acc + o.quantity, 0);
+
+  // Com filtro de situação, só a tabela daquela situação aparece.
+  const showFinishedTable = statusFilter === 'todas' || statusFilter === 'finalizadas';
+  const showActiveTable = statusFilter !== 'finalizadas';
+  const activeTableTitle = statusFilter === 'em-producao' ? 'Ordens em Produção'
+    : statusFilter === 'planejadas' ? 'Ordens Planejadas'
+    : statusFilter === 'canceladas' ? 'Ordens Canceladas' : 'Ordens Ativas';
+  // Canceladas não entram em activeOrders (KPIs), mas têm tabela própria no filtro.
+  const tableOrders = statusFilter === 'canceladas' ? filteredOrders : activeOrders;
+  const totalTablePieces = tableOrders.reduce((acc, o) => acc + o.quantity, 0);
+
   const escapeHtml = (v: unknown) => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
 
-  // Gera o relatório como documento próprio (abre em nova aba já chamando a
-  // impressão/salvar PDF). window.print() na tela do app não funciona no
-  // app instalado (PWA) de vários celulares — era o "não gera relatório".
-  const exportPDF = () => {
+  // Monta o relatório (com os filtros aplicados) como documento próprio.
+  // "Gerar Relatório (PDF)" e "Imprimir" usam o mesmo documento, aberto em
+  // nova aba já chamando a janela de impressão — nela dá para imprimir ou
+  // salvar como PDF. window.print() na tela do app não funciona no app
+  // instalado (PWA) de vários celulares — era o "não gera relatório".
+  const buildReportHtml = () => {
     const rows = (list: ProductionOrder[]) => list.map(o =>
-      `<tr><td>#${escapeHtml(o.code || o.id)}</td><td>${escapeHtml(o.filial || '-')}</td><td>${escapeHtml(o.product_name || '-')}</td><td>${escapeHtml(o.status)}</td><td style="text-align:right">${o.quantity}</td></tr>`
-    ).join('') || '<tr><td colspan="5" style="text-align:center;color:#888">Nenhuma ordem</td></tr>';
-    const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+      `<tr><td>#${escapeHtml(o.code || o.id)}</td><td>${escapeHtml(o.filial || o.branch_name || '-')}</td><td>${escapeHtml(o.product_name || '-')}</td><td>${escapeHtml(o.status)}</td><td style="text-align:right">${o.quantity}</td></tr>`
+    ).join('') || `<tr><td colspan="5" style="text-align:center;color:#888">${hasActiveFilters ? 'Nenhuma OP encontrada com esses filtros.' : 'Nenhuma ordem'}</td></tr>`;
+    const table = (title: string, list: ProductionOrder[], totalLabel: string, total: number) => `
+<h2>${escapeHtml(title)}</h2>
+<table><thead><tr><th>OP</th><th>Filial</th><th>Produto</th><th>Status</th><th style="text-align:right">Qtd</th></tr></thead>
+<tbody>${rows(list)}</tbody>
+<tfoot><tr><td colspan="4" style="text-align:right">${escapeHtml(totalLabel)}</td><td style="text-align:right">${total}</td></tr></tfoot></table>`;
+    return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <title>Relatório de Produção</title>
 <style>body{font-family:-apple-system,'Segoe UI',Roboto,sans-serif;color:#1d1d1f;margin:32px}h1{font-size:22px;margin:0 0 4px}h2{font-size:16px;margin:28px 0 8px}p{color:#6e6e73;margin:0 0 16px}.kpis{display:flex;gap:16px;flex-wrap:wrap}.kpi{border:1px solid #e3e3e8;border-radius:16px;padding:16px 20px;min-width:150px}.kpi b{font-size:26px;display:block}.kpi span{color:#6e6e73;font-size:12px;text-transform:uppercase;letter-spacing:.04em}table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:8px 6px;border-bottom:1px solid #eee;text-align:left}th{color:#515154}tfoot td{font-weight:700}@media print{body{margin:12mm}}</style></head>
-<body><h1>Relatório de Produção</h1><p>Gerado em ${new Date().toLocaleString('pt-BR')}</p>
+<body><h1>Relatório de Produção</h1><p>Gerado em ${new Date().toLocaleString('pt-BR')}<br>${escapeHtml(filterSummary)}</p>
 <div class="kpis">
 <div class="kpi"><span>Peças Finalizadas</span><b>${totalFinishedPieces}</b></div>
 <div class="kpi"><span>Em Produção (Peças)</span><b>${totalInProductionPieces}</b></div>
 <div class="kpi"><span>Planejado (Peças)</span><b>${totalPlannedPieces}</b></div>
 </div>
-<h2>Peças Produzidas (Finalizadas)</h2>
-<table><thead><tr><th>OP</th><th>Filial</th><th>Produto</th><th>Status</th><th style="text-align:right">Qtd</th></tr></thead>
-<tbody>${rows(finishedOrders)}</tbody>
-<tfoot><tr><td colspan="4" style="text-align:right">TOTAL FINALIZADO</td><td style="text-align:right">${totalFinishedPieces}</td></tr></tfoot></table>
-<h2>Ordens Ativas</h2>
-<table><thead><tr><th>OP</th><th>Filial</th><th>Produto</th><th>Status</th><th style="text-align:right">Qtd</th></tr></thead>
-<tbody>${rows(activeOrders)}</tbody>
-<tfoot><tr><td colspan="4" style="text-align:right">TOTAL EM ABERTO</td><td style="text-align:right">${activeOrders.reduce((a, o) => a + o.quantity, 0)}</td></tr></tfoot></table>
+${showFinishedTable ? table('Peças Produzidas (Finalizadas)', finishedOrders, 'TOTAL FINALIZADO', totalFinishedPieces) : ''}
+${showActiveTable ? table(activeTableTitle, tableOrders, statusFilter === 'canceladas' ? 'TOTAL CANCELADO' : 'TOTAL EM ABERTO', totalTablePieces) : ''}
 <script>window.onload=()=>setTimeout(()=>window.print(),300)</` + `script></body></html>`;
-    const url = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
+  };
+
+  const openReportDocument = () => {
+    const url = URL.createObjectURL(new Blob([buildReportHtml()], { type: 'text/html;charset=utf-8' }));
     const win = window.open(url, '_blank');
     if (!win) {
       const a = document.createElement('a');
       a.href = url; a.download = 'relatorio-producao.html'; a.click();
+      alert('O navegador bloqueou a nova aba, então baixamos o relatório em HTML. Abra o arquivo baixado para imprimir ou salvar como PDF.');
     }
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   };
+  const exportPDF = openReportDocument;
+  const printReport = openReportDocument;
 
   const exportCSV = () => {
     const cell = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
     const lines = [
       ['OP', 'Filial', 'Produto', 'Status', 'Quantidade'].join(';'),
-      ...orders.map(o => [o.code || o.id, o.filial || '', o.product_name || '', o.status, o.quantity].map(cell).join(';')),
+      ...filteredOrders.map(o => [o.code || o.id, o.filial || o.branch_name || '', o.product_name || '', o.status, o.quantity].map(cell).join(';')),
     ];
     const url = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
     const a = document.createElement('a');
     a.href = url; a.download = 'relatorio-producao.csv'; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 10000);
   };
-
-  const activeOrders = orders.filter(o => !isFinishedStatus(o.status) && o.status !== 'Cancelada');
-  const finishedOrders = orders.filter(o => isFinishedStatus(o.status));
-
-  const totalFinishedPieces = finishedOrders.reduce((acc, o) => acc + o.quantity, 0);
-  const totalInProductionPieces = activeOrders.filter(o => isInProductionStatus(o.status)).reduce((acc, o) => acc + o.quantity, 0);
-  const totalPlannedPieces = activeOrders.filter(o => ['Planejado', 'Rascunho', 'Aberta'].includes(o.status)).reduce((acc, o) => acc + o.quantity, 0);
 
   const getSectionTitleControls = (title: string, index: number, total: number) => (
     <div className="flex justify-between items-center w-full group">
@@ -2092,7 +2150,8 @@ function ReportsView() {
       return (
         <div key="ordens" className="w-full">
           {getSectionTitleControls('Progresso de Ordens', index, sectionOrder.length)}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4 items-start">
+          <div className={`grid grid-cols-1 ${showFinishedTable && showActiveTable ? 'lg:grid-cols-2' : ''} gap-4 mt-4 items-start`}>
+            {showFinishedTable && (
             <Card title="Peças Produzidas (Finalizadas)">
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[460px] text-left text-sm">
@@ -2109,15 +2168,15 @@ function ReportsView() {
                       return (
                         <tr key={order.id} className="hover:bg-slate-50 transition-colors">
                           <td className="py-3 font-bold text-slate-800">#{order.code || order.id}</td>
-                          <td className="py-3 text-slate-600">{order.filial || '-'}</td>
-                          <td className="py-3 text-slate-600">{order.product_name}</td>
+                          <td className="py-3 text-slate-600">{order.filial || order.branch_name || '-'}</td>
+                          <td className="py-3 text-slate-600">{order.product_name || '-'}</td>
                           <td className="py-3 text-right font-bold text-slate-800">{order.quantity}</td>
                         </tr>
                       );
                     })}
                     {finishedOrders.length === 0 && (
                       <tr>
-                        <td colSpan={4} className="py-8 text-center text-slate-400 italic">Nenhuma ordem finalizada</td>
+                        <td colSpan={4} className="py-8 text-center text-slate-400 italic">{hasActiveFilters ? 'Nenhuma OP encontrada com esses filtros.' : 'Nenhuma ordem finalizada'}</td>
                       </tr>
                     )}
                   </tbody>
@@ -2132,8 +2191,10 @@ function ReportsView() {
                 </table>
               </div>
             </Card>
+            )}
 
-            <Card title="Ordens Ativas">
+            {showActiveTable && (
+            <Card title={activeTableTitle}>
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[460px] text-left text-sm">
                   <thead>
@@ -2145,7 +2206,7 @@ function ReportsView() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-50">
-                    {activeOrders.map(order => (
+                    {tableOrders.map(order => (
                       <tr key={order.id} className="hover:bg-slate-50 transition-colors">
                         <td className="py-3 font-bold text-slate-800">#{order.code || order.id}</td>
                         <td className="py-3 text-slate-600 truncate max-w-[160px]" title={order.product_name || undefined}>{order.product_name || '-'}</td>
@@ -2161,23 +2222,24 @@ function ReportsView() {
                         </td>
                       </tr>
                     ))}
-                    {activeOrders.length === 0 && (
+                    {tableOrders.length === 0 && (
                       <tr>
-                        <td colSpan={4} className="py-8 text-center text-slate-400 italic">Nenhuma ordem ativa</td>
+                        <td colSpan={4} className="py-8 text-center text-slate-400 italic">{hasActiveFilters ? 'Nenhuma OP encontrada com esses filtros.' : 'Nenhuma ordem ativa'}</td>
                       </tr>
                     )}
                   </tbody>
-                  {activeOrders.length > 0 && (
+                  {tableOrders.length > 0 && (
                     <tfoot>
                       <tr className="border-t border-slate-100 bg-slate-50/50">
-                        <td colSpan={3} className="py-3 font-bold text-slate-600 text-right">TOTAL EM ABERTO:</td>
-                        <td className="py-3 text-right font-bold text-indigo-600">{activeOrders.reduce((acc, o) => acc + o.quantity, 0)}</td>
+                        <td colSpan={3} className="py-3 font-bold text-slate-600 text-right">{statusFilter === 'canceladas' ? 'TOTAL CANCELADO:' : 'TOTAL EM ABERTO:'}</td>
+                        <td className="py-3 text-right font-bold text-indigo-600">{totalTablePieces}</td>
                       </tr>
                     </tfoot>
                   )}
                 </table>
               </div>
             </Card>
+            )}
           </div>
         </div>
       );
@@ -2187,22 +2249,89 @@ function ReportsView() {
 
   return (
     <div className="space-y-8 pb-12 print:bg-white print:m-0 print:p-0">
-      <div className="flex justify-between items-center print:hidden">
+      <div className="flex flex-col gap-4 lg:flex-row lg:justify-between lg:items-center print:hidden">
         <h2 className="text-2xl sm:text-3xl font-bold text-slate-800">Relatórios e Indicadores</h2>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
           {lastUpdated && (
-            <span className="text-xs text-slate-400 hidden sm:inline">
+            <span className="text-xs text-slate-400 hidden xl:inline">
               Atualizado às {lastUpdated.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
             </span>
           )}
           <button onClick={exportCSV} className="btn-secondary btn-sm">Baixar CSV</button>
+          <button onClick={printReport} className="btn-secondary btn-sm">
+            <Printer size={16} /> Imprimir
+          </button>
           <button onClick={exportPDF} className="btn-primary btn-sm">Gerar Relatório (PDF)</button>
           <button onClick={refreshReports} disabled={refreshing} className="btn-secondary btn-sm">
             {refreshing ? 'Atualizando…' : 'Atualizar'}
           </button>
         </div>
       </div>
-      
+
+      {/* Filtros: valem para tabelas, KPIs, PDF, impressão e CSV */}
+      <div className="bg-white rounded-3xl p-4 sm:p-5 shadow-sm border border-black/[0.04] print:hidden">
+        <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
+          <div className="flex-1 xl:max-w-md">
+            <label htmlFor="report-search" className="block text-sm font-semibold text-slate-600 mb-2">
+              Buscar OP ou produto
+            </label>
+            <div className="relative">
+              <Search size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+              <input
+                id="report-search"
+                type="text"
+                inputMode="search"
+                value={search}
+                onChange={e => setSearch(e.target.value)}
+                placeholder="Ex.: OP-2026-0142 ou nome do produto"
+                className="w-full rounded-full border py-2.5 pl-11 pr-10 text-sm"
+              />
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => setSearch('')}
+                  aria-label="Limpar busca"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-full text-slate-400 hover:bg-black/[0.05] hover:text-slate-600"
+                >
+                  <X size={16} />
+                </button>
+              )}
+            </div>
+          </div>
+          <div>
+            <span className="block text-sm font-semibold text-slate-600 mb-2">Situação</span>
+            <div className="inline-flex flex-wrap gap-1 rounded-3xl sm:rounded-full bg-black/[0.05] p-1" role="group" aria-label="Filtrar por situação">
+              {REPORT_STATUS_FILTERS.map(filter => (
+                <button
+                  key={filter.value}
+                  type="button"
+                  aria-pressed={statusFilter === filter.value}
+                  onClick={() => setStatusFilter(filter.value)}
+                  className={`px-3.5 py-1.5 rounded-full text-sm font-medium transition-all duration-200 ${
+                    statusFilter === filter.value
+                      ? 'bg-white text-slate-900 shadow-sm'
+                      : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  {filter.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-500">
+          <span>
+            {filteredOrders.length} {filteredOrders.length === 1 ? 'OP' : 'OPs'} no filtro
+            {filteredOrders.length !== orders.length ? ` de ${orders.length}` : ''}
+          </span>
+          {hasActiveFilters && (
+            <button type="button" onClick={clearFilters} className="font-semibold text-indigo-600 hover:underline">
+              Limpar filtros
+            </button>
+          )}
+        </div>
+      </div>
+
       {loadError && (
         <div className="rounded-2xl bg-rose-50 text-rose-700 px-4 py-3 text-sm print:hidden">{loadError}</div>
       )}
