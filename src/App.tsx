@@ -40,8 +40,7 @@ import {
   Branch,
   ProductionOrder,
   OrderDetails,
-  OrderGradeRow,
-  ProductionLog
+  OrderGradeRow
 } from './types';
 
 // --- Status/prioridade da OP (cadastro ampliado + legados) ---
@@ -754,7 +753,7 @@ export default function App() {
       case 'operacoes': return <OperationsView onUpdate={fetchData} />;
       case 'equipe': return <TeamView onUpdate={fetchData} />;
       case 'filiais': return <BranchesView onUpdate={fetchData} />;
-      // Tela única: ordens de produção + chão de fábrica (apontamentos).
+      // Tela de Produção: quadro de ordens por fase.
       // 'ordens'/'fabrica' são aliases antigos da mesma tela.
       case 'producao':
       case 'ordens':
@@ -894,7 +893,6 @@ export default function App() {
 // --- Views ---
 
 function DashboardView({ dashboard, user, onUpdate }: { dashboard: DashboardData | null, user: UserProfile | null, onUpdate: () => void }) {
-  const [recentLogs, setRecentLogs] = useState<ProductionLog[]>([]);
   const [lowStockItems, setLowStockItems] = useState<Supply[]>([]);
   const [activeOrders, setActiveOrders] = useState<ProductionOrder[]>([]);
   const [allOrders, setAllOrders] = useState<ProductionOrder[]>([]);
@@ -906,13 +904,8 @@ function DashboardView({ dashboard, user, onUpdate }: { dashboard: DashboardData
   const [isOrderModalOpen, setIsOrderModalOpen] = useState(false);
   const [editingSupply, setEditingSupply] = useState<Supply | null>(null);
   const [isSupplyModalOpen, setIsSupplyModalOpen] = useState(false);
-  const [editingLog, setEditingLog] = useState<ProductionLog | null>(null);
-  const [isLogModalOpen, setIsLogModalOpen] = useState(false);
 
   const refreshData = () => {
-    apiFetch('/api/production-logs').then(res => res.json()).then(data => {
-      setRecentLogs(data.slice(-5).reverse());
-    });
     apiFetch('/api/supplies').then(res => res.json()).then(data => {
       setLowStockItems(data.filter((s: Supply) => s.quantity <= s.min_stock));
     });
@@ -1048,40 +1041,6 @@ function DashboardView({ dashboard, user, onUpdate }: { dashboard: DashboardData
         </div>
 
         <div className="space-y-8">
-          <Card title="Atividades Recentes">
-            <div className="space-y-4">
-              {recentLogs.length > 0 ? (
-                recentLogs.map((log) => (
-                  <div 
-                    key={log.id} 
-                    className="flex items-center gap-4 p-3 hover:bg-slate-50 rounded-xl transition-colors cursor-pointer group"
-                    onClick={() => { setEditingLog(log); setIsLogModalOpen(true); }}
-                  >
-                    <div className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${
-                      log.status === 'Finalizado' ? 'bg-emerald-100 text-emerald-600' : 'bg-indigo-100 text-indigo-600'
-                    }`}>
-                      {log.status === 'Finalizado' ? <CheckCircle2 size={18} /> : <Play size={18} />}
-                    </div>
-                    <div className="flex-1">
-                      <div className="flex items-center gap-2">
-                        <p className="text-sm font-medium text-slate-800">
-                          {log.operation_name} {log.status === 'Finalizado' ? 'finalizada' : 'iniciada'} na OP #{log.order_code || log.order_id}
-                        </p>
-                        <Settings2 size={12} className="text-slate-300 opacity-0 group-hover:opacity-100 transition-opacity" />
-                      </div>
-                      <p className="text-xs text-slate-400">
-                        Por {log.operator_name} • {log.start_time ? new Date(log.start_time).toLocaleTimeString() : ''}
-                      </p>
-                    </div>
-                    <ChevronRight size={16} className="text-slate-300" />
-                  </div>
-                ))
-              ) : (
-                <div className="py-4 text-center text-slate-400 italic text-sm">Sem atividades recentes.</div>
-              )}
-            </div>
-          </Card>
-
           <Card title="Alertas de Insumos">
             <div className="space-y-4">
               {lowStockItems.length > 0 ? (
@@ -1133,17 +1092,6 @@ function DashboardView({ dashboard, user, onUpdate }: { dashboard: DashboardData
         </Modal>
       )}
 
-      {isLogModalOpen && (
-        <Modal title="Editar Apontamento" onClose={() => setIsLogModalOpen(false)}>
-          <LogForm 
-            log={editingLog}
-            orders={allOrders}
-            team={team}
-            operations={operations}
-            onSuccess={() => { setIsLogModalOpen(false); refreshData(); onUpdate(); }} 
-          />
-        </Modal>
-      )}
     </div>
   );
 }
@@ -1646,8 +1594,8 @@ function BranchesView({ onUpdate }: { onUpdate: () => void }) {
   );
 }
 
-// Tela única de Produção: ordens de produção (quadro por fase) + chão de
-// fábrica (apontamentos) dentro de cada OP, sem trocar de tela.
+// Tela de Produção: quadro de ordens
+// de produção por fase, com arrasto entre colunas.
 function ProductionView({ onUpdate, focusOrderId, onFocusHandled }: {
   onUpdate: () => void,
   focusOrderId: number | null,
@@ -1657,19 +1605,12 @@ function ProductionView({ onUpdate, focusOrderId, onFocusHandled }: {
   const [products, setProducts] = useState<Product[]>([]);
   const [operations, setOperations] = useState<Operation[]>([]);
   const [team, setTeam] = useState<TeamMember[]>([]);
-  const [logs, setLogs] = useState<ProductionLog[]>([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingOrder, setEditingOrder] = useState<ProductionOrder | null>(null);
-  // Apontamento aberto dentro do card da OP (operador escolhido).
-  const [pointingOrderId, setPointingOrderId] = useState<number | null>(null);
-  const [pointingOperatorId, setPointingOperatorId] = useState('');
-
   const fetchOrders = () => apiFetch('/api/orders').then(res => res.json()).then(setOrders);
-  const fetchLogs = () => apiFetch('/api/production-logs').then(res => res.json()).then(setLogs);
 
   useEffect(() => {
     fetchOrders();
-    fetchLogs();
     apiFetch('/api/products').then(res => res.json()).then(setProducts);
     apiFetch('/api/operations').then(res => res.json()).then(setOperations);
     apiFetch('/api/team').then(res => res.json()).then(setTeam);
@@ -1690,7 +1631,6 @@ function ProductionView({ onUpdate, focusOrderId, onFocusHandled }: {
     if (confirm('Tem certeza que deseja excluir esta ordem?')) {
       await apiFetch(`/api/orders/${id}`, { method: 'DELETE' });
       fetchOrders();
-      fetchLogs();
       onUpdate();
     }
   };
@@ -1707,66 +1647,6 @@ function ProductionView({ onUpdate, focusOrderId, onFocusHandled }: {
     }
   };
 
-  // --- Chão de fábrica (apontamentos), antes em tela separada ---
-  // OPs que aceitam apontamento: as ativas (sem rascunho/finalizada/cancelada).
-  const canPoint = (order: ProductionOrder) =>
-    !isFinishedStatus(order.status) && order.status !== 'Cancelada' && order.status !== 'Rascunho';
-
-  const handleAddToQueue = async (order: ProductionOrder) => {
-    const op = operations.find(o => o.code === order.code);
-    if (!op) {
-      alert('Esta OP não possui uma Operação (Cadastro de OP) vinculada. Verifique o número da OP.');
-      return;
-    }
-    if (!pointingOperatorId) {
-      alert('Selecione o operador para apontar.');
-      return;
-    }
-    const res = await apiFetch('/api/production-logs', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        order_id: order.id,
-        operator_id: Number(pointingOperatorId),
-        operation_id: op.id
-      })
-    });
-    if (!res.ok) {
-      const data = await res.json().catch(() => null);
-      alert(data?.error || 'Não foi possível registrar o apontamento. Tente novamente.');
-      return;
-    }
-    setPointingOrderId(null);
-    setPointingOperatorId('');
-    fetchLogs();
-    onUpdate();
-  };
-
-  const updateLogStatus = async (id: number, status: string) => {
-    const res = await apiFetch(`/api/production-logs/${id}/status`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status })
-    });
-    if (!res.ok) {
-      const data = await res.json().catch(() => null);
-      alert(data?.error || 'Não foi possível atualizar o apontamento. Tente novamente.');
-    }
-    fetchLogs();
-    onUpdate();
-  };
-
-  const deleteLog = async (id: number) => {
-    if (confirm('Remover este apontamento da fila?')) {
-      await apiFetch(`/api/production-logs/${id}`, { method: 'DELETE' });
-      fetchLogs();
-      onUpdate();
-    }
-  };
-
-  const logBadgeVariant = (status: string) =>
-    status === 'Finalizado' ? 'success' : status === 'Em Produção' ? 'info' : 'default';
-
   // Colunas do quadro: status novos e legados agrupados nas três fases
   // (planejado / em produção / finalizado), sem esconder nenhuma OP.
   // Canceladas ganham coluna própria só quando existem.
@@ -1782,7 +1662,7 @@ function ProductionView({ onUpdate, focusOrderId, onFocusHandled }: {
 
   // --- Arrastar card entre colunas (mouse e toque, pointer events) ---
   // O arrasto começa só pela alça (grip) no topo do card: botões,
-  // apontamentos e a rolagem da página seguem funcionando normalmente.
+  // botões do card e a rolagem da página seguem funcionando normalmente.
   const [drag, setDrag] = useState<{
     orderId: number, active: boolean,
     startX: number, startY: number, x: number, y: number,
@@ -1860,7 +1740,7 @@ function ProductionView({ onUpdate, focusOrderId, onFocusHandled }: {
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
           <h2 className="text-3xl font-bold text-slate-800">Produção</h2>
-          <p className="text-slate-500">Ordens de produção e apontamentos do chão de fábrica na mesma tela</p>
+          <p className="text-slate-500">Ordens de produção por fase: planejado, em produção e finalizado</p>
         </div>
         <button
           onClick={() => { setEditingOrder(null); setIsModalOpen(true); }}
@@ -1868,16 +1748,6 @@ function ProductionView({ onUpdate, focusOrderId, onFocusHandled }: {
         >
           <Plus size={20} /> Nova OP
         </button>
-      </div>
-
-      {/* Resumo dos apontamentos (chão de fábrica) */}
-      <div className="flex flex-wrap gap-2">
-        {['Aguardando', 'Em Produção', 'Finalizado'].map(status => (
-          <span key={status} className="flex items-center gap-2 text-xs font-bold text-slate-500 uppercase tracking-wider">
-            {status === 'Aguardando' ? 'Entrada' : status}
-            <Badge variant={logBadgeVariant(status)}>{logs.filter(l => l.status === status).length}</Badge>
-          </span>
-        ))}
       </div>
 
       <p className="text-xs text-slate-400 -mt-2">Arraste um card pela alça <GripVertical size={12} className="inline -mt-0.5" /> para mudar a OP de fase.</p>
@@ -1907,10 +1777,6 @@ function ProductionView({ onUpdate, focusOrderId, onFocusHandled }: {
                 </div>
               )}
               {columnOrders.map(order => {
-                const orderLogs = logs
-                  .filter(l => l.order_id === order.id)
-                  .slice()
-                  .sort((a, b) => b.id - a.id);
                 const productSku = order.details?.sku || order.product_code;
                 return (
                 <div
@@ -2007,100 +1873,6 @@ function ProductionView({ onUpdate, focusOrderId, onFocusHandled }: {
                       </button>
                     )}
 
-                    {/* Apontamentos do chão de fábrica desta OP */}
-                    <div className="mt-4 pt-4 border-t border-slate-100">
-                      <p className="text-xs font-semibold text-slate-500 tracking-wider mb-2 flex items-center gap-2">
-                        <Factory size={14} /> Apontamentos
-                        <Badge variant="info">{orderLogs.length}</Badge>
-                      </p>
-                      {orderLogs.length === 0 && (
-                        <p className="text-xs text-slate-400 italic mb-2">Nenhum apontamento nesta OP.</p>
-                      )}
-                      <div className="space-y-2">
-                        {orderLogs.map(log => (
-                          <div key={log.id} className="px-3 py-2 rounded-xl bg-slate-50">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="text-sm font-semibold text-slate-800 leading-tight">{log.operation_name}</span>
-                              <Badge variant={logBadgeVariant(log.status)}>{log.status}</Badge>
-                            </div>
-                            <p className="text-xs text-slate-500 mt-0.5 flex items-center gap-1.5">
-                              <Users size={12} /> {log.operator_name}
-                              {log.status === 'Em Produção' && log.start_time && (
-                                <> • iniciado às {new Date(log.start_time).toLocaleTimeString()}</>
-                              )}
-                              {log.status === 'Finalizado' && log.end_time && (
-                                <> • concluído às {new Date(log.end_time).toLocaleTimeString()}</>
-                              )}
-                            </p>
-                            <div className="grid grid-cols-2 gap-2 mt-2">
-                              {log.status === 'Aguardando' && (
-                                <>
-                                  <button onClick={() => deleteLog(log.id)} className="btn-danger-soft btn-xs py-2">
-                                    <Trash2 size={14} /> Excluir
-                                  </button>
-                                  <button onClick={() => updateLogStatus(log.id, 'Em Produção')} className="btn-primary btn-xs py-2">
-                                    <Play size={14} /> Iniciar
-                                  </button>
-                                </>
-                              )}
-                              {log.status === 'Em Produção' && (
-                                <>
-                                  <button onClick={() => updateLogStatus(log.id, 'Aguardando')} className="btn-secondary btn-xs py-2">
-                                    Reverter
-                                  </button>
-                                  <button onClick={() => updateLogStatus(log.id, 'Finalizado')} className="btn-success btn-xs py-2">
-                                    <CheckCircle2 size={14} /> Finalizar
-                                  </button>
-                                </>
-                              )}
-                              {log.status === 'Finalizado' && (
-                                <button onClick={() => updateLogStatus(log.id, 'Em Produção')} className="btn-secondary btn-xs py-2 col-span-2">
-                                  Reverter para Produção
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-
-                      {canPoint(order) && (
-                        pointingOrderId === order.id ? (
-                          <div className="flex gap-2 mt-3">
-                            <select
-                              required
-                              value={pointingOperatorId}
-                              onChange={e => setPointingOperatorId(e.target.value)}
-                              className="flex-1 min-w-0 px-3 py-2 rounded-lg border text-sm outline-none"
-                            >
-                              <option value="">Operador</option>
-                              {team.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
-                            </select>
-                            <button
-                              type="button"
-                              onClick={() => handleAddToQueue(order)}
-                              className="btn-primary btn-sm"
-                            >
-                              <Plus size={16} /> Adicionar
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => { setPointingOrderId(null); setPointingOperatorId(''); }}
-                              className="btn-secondary btn-sm"
-                            >
-                              Cancelar
-                            </button>
-                          </div>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => { setPointingOrderId(order.id); setPointingOperatorId(''); }}
-                            className="btn-ghost btn-xs w-full py-2 mt-2"
-                          >
-                            <Plus size={14} /> Apontar produção nesta OP
-                          </button>
-                        )
-                      )}
-                    </div>
                   </Card>
                 </div>
                 );
@@ -2157,33 +1929,19 @@ function ProductionView({ onUpdate, focusOrderId, onFocusHandled }: {
 }
 
 function ReportsView() {
-  const [logs, setLogs] = useState<ProductionLog[]>([]);
   const [orders, setOrders] = useState<ProductionOrder[]>([]);
-  const [products, setProducts] = useState<Product[]>([]);
-  const [sectionOrder, setSectionOrder] = useState([0, 1, 2]);
-
-  // Filters for Peças Produzidas / Histórico
-  const [filterOp, setFilterOp] = useState('');
-  const [filterOperator, setFilterOperator] = useState('');
-  const [filterFilial, setFilterFilial] = useState('');
+  const [sectionOrder, setSectionOrder] = useState([0, 1]);
 
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
-  // Recarrega os dados do relatório. Sem isso, apontamentos feitos na
-  // tela Produção (ou em outro aparelho) não apareciam aqui até sair e
-  // voltar para a aba — o histórico parecia "não atualizar".
+  // Recarrega os dados do relatório ao abrir a aba, focar a janela ou
+  // pelo botão Atualizar — sem isso o relatório parecia "não atualizar".
   const refreshReports = async () => {
     setRefreshing(true);
     try {
-      const [logsRes, ordersRes, productsRes] = await Promise.all([
-        apiFetch('/api/production-logs'),
-        apiFetch('/api/orders'),
-        apiFetch('/api/products'),
-      ]);
-      if (logsRes.ok) setLogs(await logsRes.json());
+      const ordersRes = await apiFetch('/api/orders');
       if (ordersRes.ok) setOrders(await ordersRes.json());
-      if (productsRes.ok) setProducts(await productsRes.json());
       setLastUpdated(new Date());
     } finally {
       setRefreshing(false);
@@ -2212,45 +1970,6 @@ function ReportsView() {
     }
   };
 
-  const exportCSV = () => {
-    const header = ['Data', 'OP', 'Filial', 'Operador', 'Operacao', 'Status'];
-    const rows = filteredLogs.map(l => [
-      l.start_time ? new Date(l.start_time).toLocaleDateString() : '',
-      `#${l.order_code || l.order_id}`,
-      l.filial || '-',
-      l.operator_name || '-',
-      l.operation_name || '-',
-      l.status
-    ]);
-    const csvContent = "data:text/csv;charset=utf-8," + [header, ...rows].map(e => e.join(",")).join("\n");
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", "historico_producao.csv");
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-  };
-
-  const exportWord = () => {
-    const el = document.getElementById('historico-table-container');
-    if (!el) return;
-    const htmlData = `
-      <html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
-      <head><meta charset='utf-8'><title>Histórico de Produção</title></head>
-      <body>${el.outerHTML}</body>
-      </html>
-    `;
-    const blob = new Blob(['\ufeff', htmlData], { type: 'application/msword' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'historico_producao.doc';
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-  };
-
   const exportPDF = () => {
     window.print();
   };
@@ -2261,36 +1980,6 @@ function ReportsView() {
   const totalFinishedPieces = finishedOrders.reduce((acc, o) => acc + o.quantity, 0);
   const totalInProductionPieces = activeOrders.filter(o => isInProductionStatus(o.status)).reduce((acc, o) => acc + o.quantity, 0);
   const totalPlannedPieces = activeOrders.filter(o => ['Planejado', 'Rascunho', 'Aberta'].includes(o.status)).reduce((acc, o) => acc + o.quantity, 0);
-
-  // Opções dos filtros vêm do que já existe nos apontamentos/ordens,
-  // para escolher da lista em vez de digitar de cabeça.
-  const opOptions = Array.from(
-    new Set(logs.map(l => String(l.order_code || l.order_id)).filter(Boolean)),
-  ).sort();
-  const operatorOptions = Array.from(
-    new Set(logs.map(l => l.operator_name).filter(Boolean) as string[]),
-  ).sort();
-  const filialOptions = Array.from(
-    new Set(
-      [...logs.map(l => l.filial), ...orders.map(o => o.filial)].filter(Boolean) as string[],
-    ),
-  ).sort();
-
-  const filteredLogs = logs.slice().reverse().filter(log => {
-    const matchOp = filterOp === '' || String(log.order_code || log.order_id) === filterOp;
-    const matchOperator = filterOperator === '' || log.operator_name === filterOperator;
-    const matchFilial = filterFilial === '' || (log.filial || '') === filterFilial;
-    return matchOp && matchOperator && matchFilial;
-  });
-
-  const getStatusVariant = (status: string) => {
-    switch (status) {
-      case 'Finalizado': return 'success';
-      case 'Em Produção': return 'info';
-      case 'Aguardando': return 'default';
-      default: return 'default';
-    }
-  };
 
   const getSectionTitleControls = (title: string, index: number, total: number) => (
     <div className="flex justify-between items-center w-full group">
@@ -2306,7 +1995,7 @@ function ReportsView() {
     if (id === 0) {
       return (
         <div key="kpis" className="w-full">
-          {getSectionTitleControls('Visão Geral', index, 3)}
+          {getSectionTitleControls('Visão Geral', index, sectionOrder.length)}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-4">
             {/* Cards KPI... */}
             <Card>
@@ -2350,7 +2039,7 @@ function ReportsView() {
     if (id === 1) {
       return (
         <div key="ordens" className="w-full">
-          {getSectionTitleControls('Progresso de Ordens', index, 3)}
+          {getSectionTitleControls('Progresso de Ordens', index, sectionOrder.length)}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4 items-start">
             <Card title="Peças Produzidas (Finalizadas)">
               <div className="overflow-x-auto">
@@ -2442,84 +2131,6 @@ function ReportsView() {
       );
     }
     
-    if (id === 2) {
-      return (
-        <div key="logs" className="w-full">
-          {getSectionTitleControls('Histórico de Apontamentos (Peças Produzidas)', index, 3)}
-          <div className="mt-4">
-            <Card>
-            <div className="mb-6 space-y-4 print:hidden">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="min-w-0">
-                  <label className="block text-xs font-semibold text-slate-500 mb-1 ml-1">Filtrar por OP</label>
-                  <select value={filterOp} onChange={e => setFilterOp(e.target.value)} className="w-full px-4 py-3 rounded-xl border outline-none">
-                    <option value="">Todas as OPs</option>
-                    {opOptions.map(op => <option key={op} value={op}>#{op}</option>)}
-                  </select>
-                </div>
-                <div className="min-w-0">
-                  <label className="block text-xs font-semibold text-slate-500 mb-1 ml-1">Filtrar por Produtor</label>
-                  <select value={filterOperator} onChange={e => setFilterOperator(e.target.value)} className="w-full px-4 py-3 rounded-xl border outline-none">
-                    <option value="">Todos os produtores</option>
-                    {operatorOptions.map(name => <option key={name} value={name}>{name}</option>)}
-                  </select>
-                </div>
-                <div className="min-w-0">
-                  <label className="block text-xs font-semibold text-slate-500 mb-1 ml-1">Filtrar por Filial</label>
-                  <select value={filterFilial} onChange={e => setFilterFilial(e.target.value)} className="w-full px-4 py-3 rounded-xl border outline-none">
-                    <option value="">Todas as filiais</option>
-                    {filialOptions.map(name => <option key={name} value={name}>{name}</option>)}
-                  </select>
-                </div>
-              </div>
-              <div className="flex flex-wrap gap-2 border-t border-slate-100 pt-4">
-                <button onClick={exportCSV} className="btn-secondary btn-sm">Salvar Tabela (CSV)</button>
-                <button onClick={exportWord} className="btn-secondary btn-sm">Word</button>
-                <button onClick={exportPDF} className="btn-secondary btn-sm">Imprimir PDF</button>
-              </div>
-            </div>
-            
-            <div className="overflow-x-auto" id="historico-table-container">
-              <table className="w-full min-w-[640px] text-left text-sm" style={{ borderCollapse: 'collapse', width: '100%' }}>
-                <thead>
-                  <tr className="border-b border-slate-100" style={{ borderBottom: '1px solid #ccc' }}>
-                    <th className="pb-4 font-semibold text-slate-600" style={{ padding: '8px', textAlign: 'left' }}>Data</th>
-                    <th className="pb-4 font-semibold text-slate-600" style={{ padding: '8px', textAlign: 'left' }}>OP</th>
-                    <th className="pb-4 font-semibold text-slate-600" style={{ padding: '8px', textAlign: 'left' }}>Filial</th>
-                    <th className="pb-4 font-semibold text-slate-600" style={{ padding: '8px', textAlign: 'left' }}>Operador</th>
-                    <th className="pb-4 font-semibold text-slate-600" style={{ padding: '8px', textAlign: 'left' }}>Operação</th>
-                    <th className="pb-4 font-semibold text-slate-600 text-right" style={{ padding: '8px', textAlign: 'right' }}>Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-50">
-                  {filteredLogs.map(log => (
-                    <tr key={log.id} className="hover:bg-slate-50 transition-colors" style={{ borderBottom: '1px solid #eee' }}>
-                      <td className="py-3 text-slate-600 whitespace-nowrap" style={{ padding: '8px' }}>
-                        {log.start_time ? new Date(log.start_time).toLocaleDateString() : '-'}
-                      </td>
-                      <td className="py-3 font-bold text-slate-800 whitespace-nowrap" style={{ padding: '8px' }}>#{log.order_code || log.order_id}</td>
-                      <td className="py-3 text-slate-600 whitespace-nowrap" style={{ padding: '8px' }}>{log.filial || '-'}</td>
-                      <td className="py-3 text-slate-600 whitespace-nowrap" style={{ padding: '8px' }}>{log.operator_name}</td>
-                      <td className="py-3 text-slate-600 whitespace-nowrap" style={{ padding: '8px' }}>{log.operation_name}</td>
-                      <td className="py-3 text-right" style={{ padding: '8px', textAlign: 'right' }}>
-                        <span className="print:hidden"><Badge variant={getStatusVariant(log.status)}>{log.status}</Badge></span>
-                        <span className="hidden print:inline">{log.status}</span>
-                      </td>
-                    </tr>
-                  ))}
-                  {filteredLogs.length === 0 && (
-                    <tr>
-                      <td colSpan={6} className="py-8 text-center text-slate-400 italic">Nenhum registro encontrado</td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </Card>
-          </div>
-        </div>
-      );
-    }
   };
 
   return (
@@ -2532,6 +2143,7 @@ function ReportsView() {
               Atualizado às {lastUpdated.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
             </span>
           )}
+          <button onClick={exportPDF} className="btn-secondary btn-sm">Imprimir PDF</button>
           <button onClick={refreshReports} disabled={refreshing} className="btn-secondary btn-sm">
             {refreshing ? 'Atualizando…' : 'Atualizar'}
           </button>
@@ -3467,101 +3079,3 @@ function OrderForm({ order, products: initialProducts, operations, team, onSucce
   );
 }
 
-function LogForm({ log, orders, team, operations, onSuccess }: { log: ProductionLog | null, orders: ProductionOrder[], team: TeamMember[], operations: Operation[], onSuccess: () => void }) {
-  const [form, setForm] = useState(log || { 
-    order_id: orders[0]?.id || 0,
-    operator_id: team[0]?.id || 0,
-    operation_id: operations[0]?.id || 0,
-    status: 'Aguardando',
-    start_time: new Date().toISOString(),
-    end_time: ''
-  });
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const method = log ? 'PUT' : 'POST';
-    const url = log ? `/api/production-logs/${log.id}` : '/api/production-logs';
-    await apiFetch(url, {
-      method,
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(form)
-    });
-    onSuccess();
-  };
-
-  const handleDelete = async () => {
-    if (!log) return;
-    if (confirm('Tem certeza que deseja excluir este apontamento?')) {
-      await apiFetch(`/api/production-logs/${log.id}`, { method: 'DELETE' });
-      onSuccess();
-    }
-  };
-
-  return (
-    <form onSubmit={handleSubmit} className="space-y-4">
-      <div>
-        <label className="block text-xs font-semibold text-slate-500 mb-1">Ordem de Produção</label>
-        <select 
-          required
-          value={form.order_id}
-          onChange={e => setForm({ ...form, order_id: Number(e.target.value) })}
-          className="w-full px-4 py-2 rounded-xl border outline-none"
-        >
-          {orders.map(o => <option key={o.id} value={o.id}>#{o.code || o.id} - {o.product_name}</option>)}
-        </select>
-      </div>
-      <div>
-        <label className="block text-xs font-semibold text-slate-500 mb-1">Operador</label>
-        <select 
-          required
-          value={form.operator_id}
-          onChange={e => setForm({ ...form, operator_id: Number(e.target.value) })}
-          className="w-full px-4 py-2 rounded-xl border outline-none"
-        >
-          {team.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
-        </select>
-      </div>
-      <div>
-        <label className="block text-xs font-semibold text-slate-500 mb-1">Operação</label>
-        <select 
-          required
-          value={form.operation_id}
-          onChange={e => setForm({ ...form, operation_id: Number(e.target.value) })}
-          className="w-full px-4 py-2 rounded-xl border outline-none"
-        >
-          {operations.map(o => <option key={o.id} value={o.id}>{o.description}</option>)}
-        </select>
-      </div>
-      <div>
-        <label className="block text-xs font-semibold text-slate-500 mb-1">Status</label>
-        <select 
-          value={form.status}
-          onChange={e => setForm({ ...form, status: e.target.value })}
-          className="w-full px-4 py-2 rounded-xl border outline-none"
-        >
-          <option value="Aguardando">Aguardando</option>
-          <option value="Em Produção">Em Produção</option>
-          <option value="Finalizado">Finalizado</option>
-        </select>
-      </div>
-      <div className="grid grid-cols-2 gap-4">
-        <Input label="Início" type="datetime-local" value={form.start_time ? new Date(form.start_time).toISOString().slice(0, 16) : ''} onChange={v => setForm({ ...form, start_time: new Date(v).toISOString() })} />
-        <Input label="Fim" type="datetime-local" value={form.end_time ? new Date(form.end_time).toISOString().slice(0, 16) : ''} onChange={v => setForm({ ...form, end_time: v ? new Date(v).toISOString() : '' })} />
-      </div>
-      <div className="flex gap-4 pt-4">
-        {log && (
-          <button 
-            type="button" 
-            onClick={handleDelete}
-            className="btn-danger-outline px-6 py-3"
-          >
-            Excluir
-          </button>
-        )}
-        <button type="submit" className="btn-primary flex-1 py-3">
-          {log ? 'Salvar Alterações' : 'Criar Apontamento'}
-        </button>
-      </div>
-    </form>
-  );
-}
