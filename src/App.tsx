@@ -1117,6 +1117,7 @@ function DashboardView({ dashboard, user, onUpdate }: { dashboard: DashboardData
             order={editingOrder} 
             products={products} 
             operations={operations}
+            team={team}
             onSuccess={() => { setIsOrderModalOpen(false); refreshData(); onUpdate(); }} 
           />
         </Modal>
@@ -2135,6 +2136,7 @@ function ProductionView({ onUpdate, focusOrderId, onFocusHandled }: {
             order={editingOrder}
             products={products}
             operations={operations}
+            team={team}
             onSuccess={() => { setIsModalOpen(false); fetchOrders(); onUpdate(); }}
             onProductCreated={(product) => setProducts(prev => [...prev, product])}
           />
@@ -2976,10 +2978,11 @@ const productAutoFill = (product?: Product | null) => ({
   product_description: product?.description || product?.name || '',
 });
 
-function OrderForm({ order, products: initialProducts, operations, onSuccess, onProductCreated }: {
+function OrderForm({ order, products: initialProducts, operations, team, onSuccess, onProductCreated }: {
   order: ProductionOrder | null,
   products: Product[],
   operations: Operation[],
+  team: TeamMember[],
   onSuccess: () => void,
   onProductCreated?: (product: Product) => void,
 }) {
@@ -3135,6 +3138,30 @@ function OrderForm({ order, products: initialProducts, operations, onSuccess, on
     ? ORDER_PRIORITY_OPTIONS
     : [form.priority, ...ORDER_PRIORITY_OPTIONS];
 
+  // Responsável vem dos colaboradores cadastrados (Equipe). OP antiga com
+  // responsável em texto livre fora da equipe mantém o valor como opção
+  // extra, para não perder o dado ao salvar sem tocar no campo.
+  const responsibleMember =
+    team.find(member => member.id === details.responsible_id) ||
+    team.find(member => member.name === details.responsible);
+  const legacyResponsible =
+    details.responsible && !responsibleMember ? details.responsible : '';
+  const responsibleSelectValue = responsibleMember
+    ? String(responsibleMember.id)
+    : legacyResponsible
+      ? '__legacy__'
+      : '';
+
+  const handleResponsibleSelect = (value: string) => {
+    if (value === '__legacy__') return; // mantém o texto livre atual
+    const member = team.find(m => String(m.id) === value);
+    setDetails(prev => ({
+      ...prev,
+      responsible: member ? member.name : '',
+      responsible_id: member ? member.id : null,
+    }));
+  };
+
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <h4 className={sectionTitleClassName}>Identificação</h4>
@@ -3184,12 +3211,27 @@ function OrderForm({ order, products: initialProducts, operations, onSuccess, on
             {PRODUCTION_TYPE_OPTIONS.map(type => <option key={type} value={type}>{type}</option>)}
           </select>
         </div>
-        <Input
-          label="Responsável pela OP"
-          value={details.responsible || ''}
-          placeholder="Quem abriu ou acompanha o lote"
-          onChange={v => setDetail('responsible', v)}
-        />
+        <div>
+          <label className="block text-xs font-semibold text-slate-500 mb-1">Responsável pela OP</label>
+          <select
+            value={responsibleSelectValue}
+            onChange={e => handleResponsibleSelect(e.target.value)}
+            className={selectClassName}
+          >
+            <option value="">Selecione o responsável</option>
+            {legacyResponsible && (
+              <option value="__legacy__">{legacyResponsible} (atual)</option>
+            )}
+            {team.map(member => (
+              <option key={member.id} value={member.id}>
+                {member.role ? `${member.name} — ${member.role}` : member.name}
+              </option>
+            ))}
+          </select>
+          {team.length === 0 && (
+            <p className="text-xs text-slate-500 mt-1.5">Cadastre colaboradores em Equipe para selecionar o responsável.</p>
+          )}
+        </div>
       </div>
       {branches.length > 0 ? (
         <div>

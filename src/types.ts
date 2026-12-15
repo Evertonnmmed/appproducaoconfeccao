@@ -87,6 +87,9 @@ export interface OrderFabric {
 export interface OrderDetails {
   production_type?: string;
   responsible?: string;
+  // Colaborador cadastrado (team) escolhido como responsável; o nome em
+  // `responsible` continua sendo a fonte de exibição.
+  responsible_id?: number | null;
   sku?: string;
   product_description?: string;
   collection?: string;
