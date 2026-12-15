@@ -37,7 +37,6 @@ import {
   UserProfile, 
   Supply, 
   Product, 
-  Operation, 
   TeamMember,
   Branch,
   ProductionOrder,
@@ -752,7 +751,6 @@ export default function App() {
       case 'dashboard': return <DashboardView dashboard={dashboard} user={user} onUpdate={fetchData} />;
       case 'estoque': return <InventoryView onUpdate={fetchData} />;
       case 'produtos': return <ProductsView onUpdate={fetchData} onOpenOrder={(orderId) => { setFocusOrderId(orderId); setActiveTab('producao'); }} />;
-      case 'operacoes': return <OperationsView onUpdate={fetchData} />;
       case 'equipe': return <TeamView onUpdate={fetchData} />;
       case 'filiais': return <BranchesView onUpdate={fetchData} />;
       // Tela de Produção: quadro de ordens por fase.
@@ -806,7 +804,6 @@ export default function App() {
           <SidebarItem icon={LayoutDashboard} label="Dashboard" active={activeTab === 'dashboard'} collapsed={!isSidebarOpen} onClick={() => { setActiveTab('dashboard'); if(window.innerWidth < 1024) setIsSidebarOpen(false); }} />
           <SidebarItem icon={ShoppingCart} label="Estoque" active={activeTab === 'estoque'} collapsed={!isSidebarOpen} onClick={() => { setActiveTab('estoque'); if(window.innerWidth < 1024) setIsSidebarOpen(false); }} />
           <SidebarItem icon={Package} label="Produtos" active={activeTab === 'produtos'} collapsed={!isSidebarOpen} onClick={() => { setActiveTab('produtos'); if(window.innerWidth < 1024) setIsSidebarOpen(false); }} />
-          <SidebarItem icon={Settings2} label="Cadastro de OPs" active={activeTab === 'operacoes'} collapsed={!isSidebarOpen} onClick={() => { setActiveTab('operacoes'); if(window.innerWidth < 1024) setIsSidebarOpen(false); }} />
           <SidebarItem icon={Users} label="Equipe" active={activeTab === 'equipe'} collapsed={!isSidebarOpen} onClick={() => { setActiveTab('equipe'); if(window.innerWidth < 1024) setIsSidebarOpen(false); }} />
           <SidebarItem icon={MapPin} label="Filiais" active={activeTab === 'filiais'} collapsed={!isSidebarOpen} onClick={() => { setActiveTab('filiais'); if(window.innerWidth < 1024) setIsSidebarOpen(false); }} />
           <SidebarItem icon={Factory} label="Produção" active={activeTab === 'producao'} collapsed={!isSidebarOpen} onClick={() => { setActiveTab('producao'); if(window.innerWidth < 1024) setIsSidebarOpen(false); }} />
@@ -851,7 +848,7 @@ export default function App() {
               {isSidebarOpen ? <X size={20} /> : <Menu size={20} />}
             </button>
             <h2 className="font-bold text-slate-800 lg:hidden truncate max-w-[150px]">
-              {({ producao: 'Produção', operacoes: 'Cadastro de OPs', relatorios: 'Relatórios', configuracoes: 'Configurações' } as Record<string, string>)[activeTab]
+              {({ producao: 'Produção', relatorios: 'Relatórios', configuracoes: 'Configurações' } as Record<string, string>)[activeTab]
                 || activeTab.charAt(0).toUpperCase() + activeTab.slice(1)}
             </h2>
           </div>
@@ -899,7 +896,6 @@ function DashboardView({ dashboard, user, onUpdate }: { dashboard: DashboardData
   const [activeOrders, setActiveOrders] = useState<ProductionOrder[]>([]);
   const [allOrders, setAllOrders] = useState<ProductionOrder[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
-  const [operations, setOperations] = useState<Operation[]>([]);
   const [team, setTeam] = useState<TeamMember[]>([]);
   
   const [editingOrder, setEditingOrder] = useState<ProductionOrder | null>(null);
@@ -916,7 +912,6 @@ function DashboardView({ dashboard, user, onUpdate }: { dashboard: DashboardData
       setActiveOrders(data.slice(-10).reverse());
     });
     apiFetch('/api/products').then(res => res.json()).then(setProducts);
-    apiFetch('/api/operations').then(res => res.json()).then(setOperations);
     apiFetch('/api/team').then(res => res.json()).then(setTeam);
   };
 
@@ -1078,7 +1073,6 @@ function DashboardView({ dashboard, user, onUpdate }: { dashboard: DashboardData
           <OrderForm 
             order={editingOrder} 
             products={products} 
-            operations={operations}
             team={team}
             onSuccess={() => { setIsOrderModalOpen(false); refreshData(); onUpdate(); }} 
           />
@@ -1351,91 +1345,6 @@ function ProductsView({ onUpdate, onOpenOrder }: { onUpdate: () => void, onOpenO
   );
 }
 
-function OperationsView({ onUpdate }: { onUpdate: () => void }) {
-  const [ops, setOps] = useState<Operation[]>([]);
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [editingOp, setEditingOp] = useState<Operation | null>(null);
-
-  useEffect(() => { fetchOps(); }, []);
-  const fetchOps = () => apiFetch('/api/operations').then(res => res.json()).then(setOps);
-
-  const handleDelete = async (id: number) => {
-    if (confirm('Tem certeza que deseja excluir esta operação?')) {
-      await apiFetch(`/api/operations/${id}`, { method: 'DELETE' });
-      fetchOps();
-      onUpdate();
-    }
-  };
-
-  return (
-    <div className="space-y-6">
-      <div className="flex justify-between items-center">
-        <h2 className="text-3xl font-bold text-slate-800">CADASTRO DE OPs</h2>
-        <button 
-          onClick={() => { setEditingOp(null); setIsModalOpen(true); }}
-          className="btn-primary"
-        >
-          <Plus size={20} /> Nova OP
-        </button>
-      </div>
-
-      <Card>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left">
-            <thead>
-              <tr className="border-b border-slate-100">
-                <th className="pb-4 font-semibold text-slate-600">Número da OP</th>
-                <th className="pb-4 font-semibold text-slate-600">Descrição</th>
-                <th className="pb-4 font-semibold text-slate-600">Status</th>
-                <th className="pb-4 font-semibold text-slate-600 text-right">Ações</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-50">
-              {ops.map(op => (
-                <tr key={op.id} className="hover:bg-slate-50 transition-colors">
-                  <td className="py-4 font-mono text-indigo-600 font-medium">{op.code}</td>
-                  <td className="py-4 text-slate-800">{op.description}</td>
-                  <td className="py-4 text-slate-600">
-                    <Badge variant={op.status === 'Finalizado' ? 'success' : op.status === 'Em execução' ? 'info' : 'default'}>
-                      {op.status}
-                    </Badge>
-                  </td>
-                  <td className="py-4 text-right space-x-2">
-                    <button 
-                      onClick={() => { setEditingOp(op); setIsModalOpen(true); }}
-                      className="btn-icon hover:text-indigo-600 hover:bg-indigo-50"
-                    >
-                      <Settings2 size={18} />
-                    </button>
-                    <button 
-                      onClick={() => handleDelete(op.id)}
-                      className="btn-icon hover:text-rose-600 hover:bg-rose-50"
-                    >
-                      <Trash2 size={18} />
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </Card>
-
-      {isModalOpen && (
-        <Modal 
-          title={editingOp ? "Editar Operação" : "Nova Operação"} 
-          onClose={() => setIsModalOpen(false)}
-        >
-          <OperationForm 
-            op={editingOp} 
-            onSuccess={() => { setIsModalOpen(false); fetchOps(); onUpdate(); }} 
-          />
-        </Modal>
-      )}
-    </div>
-  );
-}
-
 function TeamView({ onUpdate }: { onUpdate: () => void }) {
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -1605,7 +1514,6 @@ function ProductionView({ onUpdate, focusOrderId, onFocusHandled }: {
 }) {
   const [orders, setOrders] = useState<ProductionOrder[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
-  const [operations, setOperations] = useState<Operation[]>([]);
   const [team, setTeam] = useState<TeamMember[]>([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingOrder, setEditingOrder] = useState<ProductionOrder | null>(null);
@@ -1614,7 +1522,6 @@ function ProductionView({ onUpdate, focusOrderId, onFocusHandled }: {
   useEffect(() => {
     fetchOrders();
     apiFetch('/api/products').then(res => res.json()).then(setProducts);
-    apiFetch('/api/operations').then(res => res.json()).then(setOperations);
     apiFetch('/api/team').then(res => res.json()).then(setTeam);
   }, []);
 
@@ -1919,7 +1826,6 @@ function ProductionView({ onUpdate, focusOrderId, onFocusHandled }: {
           <OrderForm
             order={editingOrder}
             products={products}
-            operations={operations}
             team={team}
             onSuccess={() => { setIsModalOpen(false); fetchOrders(); onUpdate(); }}
             onProductCreated={(product) => setProducts(prev => [...prev, product])}
@@ -2624,42 +2530,6 @@ function ProductForm({ product, onSuccess }: { product: Product | null, onSucces
   );
 }
 
-function OperationForm({ op, onSuccess }: { op: Operation | null, onSuccess: () => void }) {
-  const [form, setForm] = useState(op || { code: '', description: '', status: 'Aguardando' });
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const method = op ? 'PUT' : 'POST';
-    const url = op ? `/api/operations/${op.id}` : '/api/operations';
-    await apiFetch(url, {
-      method,
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(form)
-    });
-    onSuccess();
-  };
-  return (
-    <form onSubmit={handleSubmit} className="space-y-4">
-      <Input label="Número da OP" value={form.code} onChange={v => setForm({ ...form, code: v })} required />
-      <Input label="Descrição" value={form.description} onChange={v => setForm({ ...form, description: v })} required />
-      <div>
-        <label className="block text-xs font-semibold text-slate-500 mb-1">Status</label>
-        <select 
-          value={form.status} 
-          onChange={e => setForm({ ...form, status: e.target.value })}
-          className="w-full px-4 py-2 rounded-xl border outline-none"
-        >
-          <option value="Aguardando">Aguardando</option>
-          <option value="Em execução">Em execução</option>
-          <option value="Finalizado">Finalizado</option>
-        </select>
-      </div>
-      <button type="submit" className="btn-primary w-full py-3">
-        {op ? 'Salvar Alterações' : 'Cadastrar OP'}
-      </button>
-    </form>
-  );
-}
-
 function TeamForm({ member, onSuccess }: { member: TeamMember | null, onSuccess: () => void }) {
   const [form, setForm] = useState(member || { name: '', role: '', avatar: '' });
   
@@ -2830,10 +2700,9 @@ const productAutoFill = (product?: Product | null) => ({
   product_description: product?.description || product?.name || '',
 });
 
-function OrderForm({ order, products: initialProducts, operations, team, onSuccess, onProductCreated }: {
+function OrderForm({ order, products: initialProducts, team, onSuccess, onProductCreated }: {
   order: ProductionOrder | null,
   products: Product[],
-  operations: Operation[],
   team: TeamMember[],
   onSuccess: () => void,
   onProductCreated?: (product: Product) => void,
@@ -2935,9 +2804,6 @@ function OrderForm({ order, products: initialProducts, operations, team, onSucce
     }
   };
 
-  const handleOpSelect = (opCode: string) => {
-    setForm({ ...form, code: opCode });
-  };
 
   const sizeGrade = details.size_grade || [];
   const colorGrade = details.color_grade || [];
@@ -3017,23 +2883,8 @@ function OrderForm({ order, products: initialProducts, operations, team, onSucce
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <h4 className={sectionTitleClassName}>Identificação</h4>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <div>
         <Input label="Número da OP" value={form.code} placeholder="OP-2026-0142" onChange={v => setForm({ ...form, code: v })} required />
-        <div>
-          <label className="block text-xs font-semibold text-slate-500 mb-1">Chamar OP Cadastrada</label>
-          <select
-            onChange={e => handleOpSelect(e.target.value)}
-            className={selectClassName}
-            value={operations.find(op => op.code === form.code)?.code || ''}
-          >
-            <option value="">Selecionar OP Cadastrada</option>
-            {operations.map(op => (
-              <option key={op.id} value={op.code}>
-                {op.code} - {op.description}
-              </option>
-            ))}
-          </select>
-        </div>
       </div>
       <div className="grid grid-cols-2 gap-4">
         <Input label="Data de Abertura" type="date" value={form.entry_date} onChange={v => setForm({ ...form, entry_date: v })} required />
