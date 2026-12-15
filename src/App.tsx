@@ -46,11 +46,14 @@ import {
 // --- Status/prioridade da OP (cadastro ampliado + legados) ---
 // Status novos convivem com os antigos ('Planejado', 'Em Produção',
 // 'Finalizado') para não quebrar OPs já cadastradas, dashboard e relatórios.
-const ORDER_STATUS_OPTIONS = ['Rascunho', 'Aberta', 'Em Corte', 'Em Costura', 'Acabamento', 'Finalizada', 'Cancelada'];
+// A confecção não tem etapa de corte: 'Em Corte' saiu das opções novas e
+// do fluxo, mas continua reconhecido abaixo (produção/progresso/coluna/
+// avanço) para OPs antigas que já estejam nesse status.
+const ORDER_STATUS_OPTIONS = ['Rascunho', 'Aberta', 'Em Costura', 'Acabamento', 'Finalizada', 'Cancelada'];
 const ORDER_PRIORITY_OPTIONS = ['Normal', 'Urgente', 'Reposição'];
 const PRODUCTION_TYPE_OPTIONS = ['Coleção nova', 'Reposição de estoque', 'Encomenda/sob medida', 'Piloto'];
 const SUPPLIES_STATUS_OPTIONS = ['Disponível', 'Pendente de compra', 'Em separação'];
-const ORDER_STEP_OPTIONS = ['Enfesto', 'Corte', 'Separação', 'Costura', 'Revisão', 'Passadoria', 'Embalagem'];
+const ORDER_STEP_OPTIONS = ['Enfesto', 'Separação', 'Costura', 'Revisão', 'Passadoria', 'Embalagem'];
 const SIZE_SUGGESTIONS = ['PP', 'P', 'M', 'G', 'GG'];
 
 const isFinishedStatus = (status: string) => status === 'Finalizado' || status === 'Finalizada';
@@ -71,7 +74,8 @@ const orderStatusProgress = (status: string) => {
 // Próximo status ao avançar pelo botão do card (fluxo novo e legado).
 const NEXT_ORDER_STATUS: Record<string, string> = {
   'Rascunho': 'Aberta',
-  'Aberta': 'Em Corte',
+  'Aberta': 'Em Costura',
+  // Legado: OP antiga em 'Em Corte' avança direto para 'Em Costura'.
   'Em Corte': 'Em Costura',
   'Em Costura': 'Acabamento',
   'Acabamento': 'Finalizada',

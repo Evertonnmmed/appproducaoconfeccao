@@ -4,15 +4,16 @@ import type { CollectionConfig } from './crud.js';
 // Espelha as colunas do antigo server.ts (SQLite), agora no Postgres.
 
 // Status novos do cadastro ampliado da OP + legados ('Planejado',
-// 'Em Produção', 'Finalizado'), que continuam aceitos para OPs antigas.
+// 'Em Produção', 'Finalizado' e 'Em Corte' — etapa de corte removida do
+// app, mas o valor segue aceito para OPs antigas abrirem/salvarem).
 export const ORDER_STATUSES = [
   'Rascunho',
   'Aberta',
-  'Em Corte',
   'Em Costura',
   'Acabamento',
   'Finalizada',
   'Cancelada',
+  'Em Corte',
   'Planejado',
   'Em Produção',
   'Finalizado',

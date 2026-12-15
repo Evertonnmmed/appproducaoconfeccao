@@ -118,8 +118,8 @@ export interface ProductionOrder {
   delivery_date: string;
   // Novas: Normal/Urgente/Reposição. Legadas: Baixa/Média/Alta.
   priority: string;
-  // Novos: Rascunho/Aberta/Em Corte/Em Costura/Acabamento/Finalizada/Cancelada.
-  // Legados: Planejado/Em Produção/Finalizado.
+  // Novos: Rascunho/Aberta/Em Costura/Acabamento/Finalizada/Cancelada.
+  // Legados: Planejado/Em Produção/Finalizado e 'Em Corte' (etapa removida).
   status: string;
   filial?: string;
   branch_id?: number | null;
